@@ -1,0 +1,426 @@
+import { computeIpca12m, computeSelicReal } from './calculations'
+import * as bcbExpectations from './connectors/bcbExpectations'
+import * as bcbSgs from './connectors/bcbSgs'
+import * as fx from './connectors/fx'
+import * as ibovespa from './connectors/ibovespa'
+import * as fallbackOnly from './connectors/staticFallbackOnly'
+import * as tesouroTransparente from './connectors/tesouroTransparente'
+import * as mocks from './mocks'
+import { withFallbackMeta, withLiveMeta } from './meta'
+import type {
+  CapitalFlowSnapshot,
+  CommodityBalances,
+  CommodityPrices,
+  CopomDecision,
+  CreditHealthSeries,
+  DataPoint,
+  DebtDynamics,
+  DpfComposition,
+  EttjSnapshot,
+  FiscalSnapshot,
+  FixedIncomeVsRisk,
+  FocusSnapshot,
+  FxBasket,
+  FxQuote,
+  Ipca12mSeries,
+  IpcaMensalSeries,
+  LiquidityCushion,
+  MonetaryAggregatesSeries,
+  ReservesSeries,
+  SelicSeries,
+} from './types'
+
+/**
+ * Séries do BCB-SGS publicam em unidades inconsistentes entre si (algumas em
+ * R$ mil, outras em R$ milhão, reservas em US$ milhão) — este helper
+ * converte para a unidade interna do app (bi) logo na borda da camada de
+ * dados, documentando o divisor usado em cada chamada.
+ */
+function divideValues(data: DataPoint<number>[], divisor: number): DataPoint<number>[] {
+  return data.map((point) => ({ date: point.date, value: point.value / divisor }))
+}
+
+/** Converte uma falha de qualquer natureza (rede, CORS, HTTP, shape) em fallback — nunca rejeita. */
+async function liveOrFallback<T>(live: () => Promise<T>, fallback: () => T): Promise<T> {
+  try {
+    return await live()
+  } catch {
+    return fallback()
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bloco A — Selic, IPCA, Focus, ETTJ, Copom, Fiscal
+// ---------------------------------------------------------------------------
+
+export async function getSelicMetaSeries(signal?: AbortSignal): Promise<SelicSeries> {
+  return liveOrFallback(
+    async () => {
+      const data = await bcbSgs.fetchSelicMetaRecent(signal)
+      if (data.length === 0) throw new Error('série vazia')
+      return withLiveMeta<SelicSeries>({
+        data,
+        latest: data[data.length - 1],
+        asOf: data[data.length - 1].date,
+        periodicity: 'copom',
+        sourceLabel: `BCB SGS ${bcbSgs.BCB_SGS_CODES.selicMeta}`,
+      })
+    },
+    () =>
+      withFallbackMeta<SelicSeries>({
+        data: mocks.SELIC_META_MOCK_DATA,
+        latest: mocks.SELIC_META_MOCK_DATA[mocks.SELIC_META_MOCK_DATA.length - 1],
+        asOf: mocks.SELIC_META_MOCK_ASOF,
+        periodicity: 'copom',
+        sourceLabel: mocks.SELIC_META_MOCK_SOURCE_LABEL,
+      }),
+  )
+}
+
+export async function getIpcaMensalSeries(signal?: AbortSignal): Promise<IpcaMensalSeries> {
+  return liveOrFallback(
+    async () => {
+      const data = await bcbSgs.fetchIpcaMensalSeries(13, signal)
+      if (data.length === 0) throw new Error('série vazia')
+      return withLiveMeta<IpcaMensalSeries>({
+        data,
+        latest: data[data.length - 1],
+        asOf: data[data.length - 1].date,
+        periodicity: 'monthly',
+        sourceLabel: `BCB SGS ${bcbSgs.BCB_SGS_CODES.ipcaMensal}`,
+      })
+    },
+    () =>
+      withFallbackMeta<IpcaMensalSeries>({
+        data: mocks.IPCA_MENSAL_MOCK_DATA,
+        latest: mocks.IPCA_MENSAL_MOCK_DATA[mocks.IPCA_MENSAL_MOCK_DATA.length - 1],
+        asOf: mocks.IPCA_MENSAL_MOCK_ASOF,
+        periodicity: 'monthly',
+        sourceLabel: mocks.IPCA_MENSAL_MOCK_SOURCE_LABEL,
+      }),
+  )
+}
+
+function deriveIpca12mSeries(monthly: DataPoint<number>[]): DataPoint<number>[] {
+  const points: DataPoint<number>[] = []
+  for (let i = 11; i < monthly.length; i++) {
+    const window = monthly.slice(i - 11, i + 1).map((p) => p.value)
+    points.push({ date: monthly[i].date, value: computeIpca12m(window) })
+  }
+  return points
+}
+
+export async function getIpca12mSeries(signal?: AbortSignal): Promise<Ipca12mSeries> {
+  const mensal = await getIpcaMensalSeries(signal)
+  const data = deriveIpca12mSeries(mensal.data)
+  const latest = data[data.length - 1] ?? { date: mensal.asOf, value: computeIpca12m(mensal.data.map((p) => p.value)) }
+  return {
+    data: data.length > 0 ? data : [latest],
+    latest,
+    asOf: mensal.asOf,
+    periodicity: 'monthly',
+    source: mensal.source,
+    sourceLabel: `IPCA 12m (composto) a partir de ${mensal.sourceLabel}`,
+    fetchedAt: mensal.fetchedAt,
+  }
+}
+
+export async function getFocusSnapshot(signal?: AbortSignal): Promise<FocusSnapshot> {
+  return liveOrFallback(
+    async () => {
+      const currentYear = new Date().getFullYear()
+      const years = [String(currentYear), String(currentYear + 1), String(currentYear + 2)]
+      const raw = await bcbExpectations.fetchFocusSnapshot(years, signal)
+      return withLiveMeta<FocusSnapshot>({
+        selic: raw.selic,
+        ipca: raw.ipca,
+        asOf: new Date().toISOString().slice(0, 10),
+        periodicity: 'weekly',
+        sourceLabel: 'BCB Olinda — Expectativas de Mercado (Focus)',
+      })
+    },
+    () =>
+      withFallbackMeta<FocusSnapshot>({
+        selic: mocks.FOCUS_SELIC_MOCK,
+        ipca: mocks.FOCUS_IPCA_MOCK,
+        asOf: mocks.FOCUS_MOCK_ASOF,
+        periodicity: 'weekly',
+        sourceLabel: mocks.FOCUS_MOCK_SOURCE_LABEL,
+      }),
+  )
+}
+
+export async function getEttjSnapshot(): Promise<EttjSnapshot> {
+  return fallbackOnly.getEttjSnapshotFallback()
+}
+
+export async function getCopomDecision(): Promise<CopomDecision> {
+  return fallbackOnly.getCopomDecisionFallback()
+}
+
+export async function getFiscalSnapshot(): Promise<FiscalSnapshot> {
+  return fallbackOnly.getFiscalSnapshotFallback()
+}
+
+// ---------------------------------------------------------------------------
+// Bloco B — Dívida pública
+// ---------------------------------------------------------------------------
+
+export async function getDpfComposition(signal?: AbortSignal): Promise<DpfComposition> {
+  return liveOrFallback(
+    async () => {
+      const slices = await tesouroTransparente.fetchDpfCompositionRaw(signal)
+      return withLiveMeta<DpfComposition>({
+        slices,
+        totalStockBRLbi: mocks.DPF_COMPOSITION_MOCK_TOTAL_STOCK_BRLBI,
+        asOf: new Date().toISOString().slice(0, 10),
+        periodicity: 'monthly',
+        sourceLabel: 'Tesouro Transparente (CKAN) — participação por indexador; estoque total estimado',
+      })
+    },
+    () =>
+      withFallbackMeta<DpfComposition>({
+        slices: mocks.DPF_COMPOSITION_MOCK,
+        totalStockBRLbi: mocks.DPF_COMPOSITION_MOCK_TOTAL_STOCK_BRLBI,
+        asOf: mocks.DPF_COMPOSITION_MOCK_ASOF,
+        periodicity: 'monthly',
+        sourceLabel: mocks.DPF_COMPOSITION_MOCK_SOURCE_LABEL,
+      }),
+  )
+}
+
+export async function getDebtDynamics(): Promise<DebtDynamics> {
+  return fallbackOnly.getDebtDynamicsFallback()
+}
+
+export async function getLiquidityCushion(): Promise<LiquidityCushion> {
+  return fallbackOnly.getLiquidityCushionFallback()
+}
+
+// ---------------------------------------------------------------------------
+// Bloco C — Moeda, reservas e crédito
+// ---------------------------------------------------------------------------
+
+export async function getReservesSeries(signal?: AbortSignal): Promise<ReservesSeries> {
+  return liveOrFallback(
+    async () => {
+      // SGS 13621 publica em US$ milhão — convertido para US$ bi (unidade interna do app).
+      const data = divideValues(await bcbSgs.fetchReservasInternacionaisSeries(12, signal), 1000)
+      if (data.length === 0) throw new Error('série vazia')
+      return withLiveMeta<ReservesSeries>({
+        data,
+        latest: data[data.length - 1],
+        asOf: data[data.length - 1].date,
+        periodicity: 'monthly',
+        sourceLabel: `BCB SGS ${bcbSgs.BCB_SGS_CODES.reservasInternacionais}`,
+      })
+    },
+    () =>
+      withFallbackMeta<ReservesSeries>({
+        data: mocks.RESERVES_MOCK_DATA,
+        latest: mocks.RESERVES_MOCK_DATA[mocks.RESERVES_MOCK_DATA.length - 1],
+        asOf: mocks.RESERVES_MOCK_ASOF,
+        periodicity: 'monthly',
+        sourceLabel: mocks.RESERVES_MOCK_SOURCE_LABEL,
+      }),
+  )
+}
+
+export async function getMonetaryAggregatesSeries(signal?: AbortSignal): Promise<MonetaryAggregatesSeries> {
+  return liveOrFallback(
+    async () => {
+      // SGS 1788/27791/27813/27815 publicam em R$ mil — convertido para R$ bi.
+      const [base, m1, m2, m4] = await Promise.all([
+        bcbSgs.fetchBaseMonetariaSeries(12, signal).then((d) => divideValues(d, 1_000_000)),
+        bcbSgs.fetchM1Series(12, signal).then((d) => divideValues(d, 1_000_000)),
+        bcbSgs.fetchM2Series(12, signal).then((d) => divideValues(d, 1_000_000)),
+        bcbSgs.fetchM4Series(12, signal).then((d) => divideValues(d, 1_000_000)),
+      ])
+      if ([base, m1, m2, m4].some((series) => series.length === 0)) throw new Error('série vazia')
+      const length = Math.min(base.length, m1.length, m2.length, m4.length)
+      const data = Array.from({ length }, (_, i) => ({
+        date: base[base.length - length + i].date,
+        value: {
+          monetaryBase_BRLbi: base[base.length - length + i].value,
+          m1_BRLbi: m1[m1.length - length + i].value,
+          m2_BRLbi: m2[m2.length - length + i].value,
+          m4_BRLbi: m4[m4.length - length + i].value,
+        },
+      }))
+      return withLiveMeta<MonetaryAggregatesSeries>({
+        data,
+        latest: data[data.length - 1],
+        asOf: data[data.length - 1].date,
+        periodicity: 'monthly',
+        sourceLabel: 'BCB SGS — base monetária e agregados M1-M4',
+      })
+    },
+    () =>
+      withFallbackMeta<MonetaryAggregatesSeries>({
+        data: mocks.MONETARY_AGGREGATES_MOCK_DATA,
+        latest: mocks.MONETARY_AGGREGATES_MOCK_DATA[mocks.MONETARY_AGGREGATES_MOCK_DATA.length - 1],
+        asOf: mocks.MONETARY_AGGREGATES_MOCK_ASOF,
+        periodicity: 'monthly',
+        sourceLabel: mocks.MONETARY_AGGREGATES_MOCK_SOURCE_LABEL,
+      }),
+  )
+}
+
+export async function getCreditHealthSeries(signal?: AbortSignal): Promise<CreditHealthSeries> {
+  return liveOrFallback(
+    async () => {
+      // SGS 20539 (saldo de crédito total) publica em R$ milhão — convertido para R$ bi.
+      // As demais (inadimplência, taxa média, spread) já vêm em %.
+      const [balance, defaultRate, avgRate, spread] = await Promise.all([
+        bcbSgs.fetchSaldoCreditoTotalSeries(6, signal).then((d) => divideValues(d, 1000)),
+        bcbSgs.fetchInadimplenciaTotalSeries(6, signal),
+        bcbSgs.fetchTaxaMediaCreditoTotalSeries(6, signal),
+        bcbSgs.fetchSpreadBancarioTotalSeries(6, signal),
+      ])
+      if ([balance, defaultRate, avgRate, spread].some((series) => series.length === 0)) throw new Error('série vazia')
+      const length = Math.min(balance.length, defaultRate.length, avgRate.length, spread.length)
+      // Comprometimento de renda das famílias não tem série BCB-SGS confiável
+      // mapeada aqui — usa o último valor mockado replicado, deixado
+      // explícito no sourceLabel do domínio como estimativa.
+      const householdDsr = mocks.CREDIT_HEALTH_MOCK_DATA[mocks.CREDIT_HEALTH_MOCK_DATA.length - 1].value.householdDebtServiceRatioPct
+      const data = Array.from({ length }, (_, i) => ({
+        date: balance[balance.length - length + i].date,
+        value: {
+          totalCreditBalance_BRLbi: balance[balance.length - length + i].value,
+          defaultRatePct: defaultRate[defaultRate.length - length + i].value,
+          avgInterestRatePct: avgRate[avgRate.length - length + i].value,
+          bankingSpreadPct: spread[spread.length - length + i].value,
+          householdDebtServiceRatioPct: householdDsr,
+        },
+      }))
+      return withLiveMeta<CreditHealthSeries>({
+        data,
+        latest: data[data.length - 1],
+        asOf: data[data.length - 1].date,
+        periodicity: 'monthly',
+        sourceLabel: 'BCB SGS — crédito, inadimplência, spread (comprometimento de renda: estimado)',
+      })
+    },
+    () =>
+      withFallbackMeta<CreditHealthSeries>({
+        data: mocks.CREDIT_HEALTH_MOCK_DATA,
+        latest: mocks.CREDIT_HEALTH_MOCK_DATA[mocks.CREDIT_HEALTH_MOCK_DATA.length - 1],
+        asOf: mocks.CREDIT_HEALTH_MOCK_ASOF,
+        periodicity: 'monthly',
+        sourceLabel: mocks.CREDIT_HEALTH_MOCK_SOURCE_LABEL,
+      }),
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Bloco D — Câmbio e commodities
+// ---------------------------------------------------------------------------
+
+function changePct(data: DataPoint<number>[], offsetFromEnd: number): number {
+  const lastIndex = data.length - 1
+  const refIndex = lastIndex - offsetFromEnd
+  if (refIndex < 0) return 0
+  const latest = data[lastIndex].value
+  const ref = data[refIndex].value
+  if (ref === 0) return 0
+  return ((latest - ref) / ref) * 100
+}
+
+async function tryLiveUsdQuote(signal?: AbortSignal): Promise<FxQuote> {
+  const data = await bcbSgs.fetchPtaxVendaLastYear(signal)
+  if (data.length === 0) throw new Error('série vazia')
+  return {
+    pair: 'USD/BRL',
+    rate: data[data.length - 1].value,
+    changeDayPct: changePct(data, 1),
+    changeMonthPct: changePct(data, 21),
+    changeYearPct: changePct(data, 251),
+    source: 'live',
+    sourceLabel: `BCB SGS ${bcbSgs.BCB_SGS_CODES.ptaxVenda} (PTAX venda)`,
+  }
+}
+
+async function tryLiveEurCnyQuotes(signal?: AbortSignal): Promise<FxQuote[]> {
+  const cross = await fx.fetchEurBasedCrossRates(signal)
+  return [
+    {
+      pair: 'EUR/BRL',
+      rate: cross.eurBrl,
+      changeDayPct: 0,
+      changeMonthPct: 0,
+      changeYearPct: 0,
+      source: 'live',
+      sourceLabel: 'frankfurter.app (BCE, referência diária)',
+    },
+    {
+      pair: 'CNY/BRL',
+      rate: cross.cnyBrl,
+      changeDayPct: 0,
+      changeMonthPct: 0,
+      changeYearPct: 0,
+      source: 'live',
+      sourceLabel: 'frankfurter.app (cross-rate via EUR, referência diária)',
+    },
+  ]
+}
+
+export async function getFxBasket(signal?: AbortSignal): Promise<FxBasket> {
+  const usdQuote = await liveOrFallback(
+    () => tryLiveUsdQuote(signal),
+    () => mocks.FX_FALLBACK_QUOTES[0],
+  )
+  const eurCnyQuotes = await liveOrFallback(
+    () => tryLiveEurCnyQuotes(signal),
+    () => [mocks.FX_FALLBACK_QUOTES[1], mocks.FX_FALLBACK_QUOTES[2]],
+  )
+  const quotes = [usdQuote, ...eurCnyQuotes, mocks.DXY_FALLBACK_QUOTE]
+  const anyLive = quotes.some((q) => q.source === 'live')
+  return {
+    quotes,
+    source: anyLive ? 'live' : 'fallback',
+    asOf: anyLive ? new Date().toISOString().slice(0, 10) : mocks.FX_MOCK_ASOF,
+    periodicity: 'daily',
+    sourceLabel: anyLive ? 'Cesta mista: ver origem de cada cotação' : 'Mock — cesta cambial (fallback)',
+    fetchedAt: new Date().toISOString(),
+  }
+}
+
+export async function getCommodityPrices(): Promise<CommodityPrices> {
+  return fallbackOnly.getCommodityPricesFallback()
+}
+
+export async function getCommodityBalances(): Promise<CommodityBalances> {
+  return fallbackOnly.getCommodityBalancesFallback()
+}
+
+// ---------------------------------------------------------------------------
+// Renda fixa vs. risco / fuga de capital
+// ---------------------------------------------------------------------------
+
+export async function getFixedIncomeVsRisk(signal?: AbortSignal): Promise<FixedIncomeVsRisk> {
+  const [selic, ipca12m] = await Promise.all([getSelicMetaSeries(signal), getIpca12mSeries(signal)])
+  const selicRealPct = computeSelicReal(selic.latest.value, ipca12m.latest.value)
+  const cdiRealPct = computeSelicReal(selic.latest.value - 0.1, ipca12m.latest.value)
+  const bothLive = selic.source === 'live' && ipca12m.source === 'live'
+  const base = {
+    selicRealPct,
+    cdiRealPct,
+    ibovespaReturn12mPct: mocks.IBOVESPA_MOCK.return12mPct,
+    asOf: selic.asOf,
+    periodicity: 'daily' as const,
+  }
+  return bothLive
+    ? withLiveMeta<FixedIncomeVsRisk>({ ...base, sourceLabel: 'Selic/IPCA ao vivo; retorno do Ibovespa 12m estimado' })
+    : withFallbackMeta<FixedIncomeVsRisk>({ ...base, sourceLabel: 'Selic/IPCA e retorno do Ibovespa 12m estimados (fallback)' })
+}
+
+export async function getCapitalFlowSnapshot(): Promise<CapitalFlowSnapshot> {
+  return fallbackOnly.getCapitalFlowSnapshotFallback()
+}
+
+export async function getIbovespaQuote(signal?: AbortSignal) {
+  return liveOrFallback(
+    () => ibovespa.fetchIbovespaQuote(signal),
+    () => ({ price: mocks.IBOVESPA_MOCK.price, changeDayPct: mocks.IBOVESPA_MOCK.changeDayPct }),
+  )
+}
