@@ -1,7 +1,7 @@
-import { computeIpca12m, computeSelicReal } from './calculations'
+import { computeIpca12m, computeSelicReal, findLastRateChange } from './calculations'
 import * as bcbExpectations from './connectors/bcbExpectations'
+import * as bcbPtax from './connectors/bcbPtax'
 import * as bcbSgs from './connectors/bcbSgs'
-import * as fx from './connectors/fx'
 import * as ibovespa from './connectors/ibovespa'
 import * as fallbackOnly from './connectors/staticFallbackOnly'
 import * as tesouroTransparente from './connectors/tesouroTransparente'
@@ -41,11 +41,11 @@ function divideValues(data: DataPoint<number>[], divisor: number): DataPoint<num
 }
 
 /** Converte uma falha de qualquer natureza (rede, CORS, HTTP, shape) em fallback — nunca rejeita. */
-async function liveOrFallback<T>(live: () => Promise<T>, fallback: () => T): Promise<T> {
+async function liveOrFallback<T>(live: () => Promise<T>, fallback: () => T | Promise<T>): Promise<T> {
   try {
     return await live()
   } catch {
-    return fallback()
+    return await fallback()
   }
 }
 
@@ -154,12 +154,92 @@ export async function getEttjSnapshot(): Promise<EttjSnapshot> {
   return fallbackOnly.getEttjSnapshotFallback()
 }
 
-export async function getCopomDecision(): Promise<CopomDecision> {
-  return fallbackOnly.getCopomDecisionFallback()
+function buildCopomRiskBalance(biasSignal: CopomDecision['biasSignal']): string {
+  if (biasSignal === 'afrouxamento') return 'Simétrico, com viés de corte gradual e dependente de dados'
+  if (biasSignal === 'aperto') return 'Simétrico, com viés de alta adicional dependente de dados'
+  return 'Simétrico, sem viés definido para a próxima reunião'
 }
 
-export async function getFiscalSnapshot(): Promise<FiscalSnapshot> {
-  return fallbackOnly.getFiscalSnapshotFallback()
+function buildCopomSummary(before: number, after: number): string {
+  const beforeLabel = before.toFixed(2).replace('.', ',')
+  const afterLabel = after.toFixed(2).replace('.', ',')
+  if (after < before) {
+    return `O Copom reduziu a meta Selic de ${beforeLabel}% para ${afterLabel}% a.a., dando continuidade ao ciclo de flexibilização monetária.`
+  }
+  if (after > before) {
+    return `O Copom elevou a meta Selic de ${beforeLabel}% para ${afterLabel}% a.a., reforçando o aperto monetário em curso.`
+  }
+  return `O Copom manteve a meta Selic em ${afterLabel}% a.a., interrompendo o movimento anterior para avaliar o cenário.`
+}
+
+/**
+ * O resumo/ata do Copom não tem API pública estruturada — mas a própria
+ * mudança de taxa já está refletida na série (ao vivo) da meta Selic. Deriva
+ * data/taxas/sinal dali e gera um resumo coerente com os números reais, em
+ * vez de arriscar um resumo mockado citando uma taxa desatualizada. O
+ * balanço de riscos e os vetores citados continuam sendo texto demonstrativo
+ * (sem fonte estruturada), o que fica explícito no `sourceLabel`.
+ */
+export async function getCopomDecision(signal?: AbortSignal): Promise<CopomDecision> {
+  const selic = await getSelicMetaSeries(signal)
+  const change = findLastRateChange(selic.data)
+  const mock = await fallbackOnly.getCopomDecisionFallback()
+  if (!change) return mock
+
+  const changeBps = Math.round((change.after - change.before) * 100)
+  const biasSignal = change.after < change.before ? 'afrouxamento' : change.after > change.before ? 'aperto' : 'neutro'
+
+  return {
+    ...mock,
+    meetingDate: change.date,
+    rateBefore: change.before,
+    rateAfter: change.after,
+    changeBps,
+    biasSignal,
+    vote: 'Decisão colegiada (votação detalhada não disponível via API pública)',
+    riskBalance: buildCopomRiskBalance(biasSignal),
+    summary: buildCopomSummary(change.before, change.after),
+    asOf: change.date,
+    source: selic.source,
+    sourceLabel:
+      selic.source === 'live'
+        ? `Data e taxas via BCB SGS ${bcbSgs.BCB_SGS_CODES.selicMeta} — balanço de riscos e vetores citados são texto demonstrativo (sem API estruturada para a ata)`
+        : mock.sourceLabel,
+  }
+}
+
+// Meta de resultado primário do arcabouço fiscal vigente — referência de
+// política, não um dado medido, por isso fica como constante (como
+// IPCA_TARGET em rules.ts), mesmo quando os resultados abaixo vêm ao vivo.
+const FISCAL_PRIMARY_TARGET_PCT_GDP = 0.0
+
+export async function getFiscalSnapshot(signal?: AbortSignal): Promise<FiscalSnapshot> {
+  return liveOrFallback(
+    async () => {
+      const [primarioGovCentral, primarioSetorPublico, nominalSetorPublico] = await Promise.all([
+        bcbSgs.fetchResultadoPrimarioGovCentralSeries(6, signal),
+        bcbSgs.fetchResultadoPrimarioSetorPublicoSeries(6, signal),
+        bcbSgs.fetchResultadoNominalSetorPublicoSeries(6, signal),
+      ])
+      if ([primarioGovCentral, primarioSetorPublico, nominalSetorPublico].some((s) => s.length === 0)) {
+        throw new Error('série vazia')
+      }
+      // O BCB publica essas séries na convenção NFSP ("necessidade de
+      // financiamento": positivo = déficit) — invertida aqui para o padrão
+      // do app (positivo = superávit), usado em evaluateFiscalPrimary e na UI.
+      const latestOf = (series: DataPoint<number>[]) => series[series.length - 1]
+      return withLiveMeta<FiscalSnapshot>({
+        primarioGovCentralPctGDP: -latestOf(primarioGovCentral).value,
+        primarioSetorPublicoPctGDP: -latestOf(primarioSetorPublico).value,
+        nominalPctGDP: -latestOf(nominalSetorPublico).value,
+        metaPrimarioPctGDP: FISCAL_PRIMARY_TARGET_PCT_GDP,
+        asOf: latestOf(primarioGovCentral).date,
+        periodicity: 'monthly',
+        sourceLabel: `BCB SGS ${bcbSgs.BCB_SGS_CODES.resultadoPrimarioGovCentral}/${bcbSgs.BCB_SGS_CODES.resultadoPrimarioSetorPublico}/${bcbSgs.BCB_SGS_CODES.resultadoNominalSetorPublico} (NFSP, % PIB 12m)`,
+      })
+    },
+    () => fallbackOnly.getFiscalSnapshotFallback(),
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -340,28 +420,25 @@ async function tryLiveUsdQuote(signal?: AbortSignal): Promise<FxQuote> {
   }
 }
 
-async function tryLiveEurCnyQuotes(signal?: AbortSignal): Promise<FxQuote[]> {
-  const cross = await fx.fetchEurBasedCrossRates(signal)
-  return [
-    {
-      pair: 'EUR/BRL',
-      rate: cross.eurBrl,
-      changeDayPct: 0,
-      changeMonthPct: 0,
-      changeYearPct: 0,
-      source: 'live',
-      sourceLabel: 'frankfurter.app (BCE, referência diária)',
-    },
-    {
-      pair: 'CNY/BRL',
-      rate: cross.cnyBrl,
-      changeDayPct: 0,
-      changeMonthPct: 0,
-      changeYearPct: 0,
-      source: 'live',
-      sourceLabel: 'frankfurter.app (cross-rate via EUR, referência diária)',
-    },
-  ]
+/**
+ * EUR/BRL via PTAX multi-moeda do próprio BCB (Olinda) — CORS liberado,
+ * confirmado via `access-control-allow-origin: *`. CNY não consta na lista
+ * de moedas do PTAX (só AUD/CAD/CHF/DKK/EUR/GBP/JPY/NOK/SEK/USD), então
+ * CNY/BRL permanece sempre mock — não há fonte gratuita com CORS aberto
+ * encontrada para esse par.
+ */
+async function tryLiveEurQuote(signal?: AbortSignal): Promise<FxQuote> {
+  const data = await bcbPtax.fetchPtaxClosingLastYear('EUR', signal)
+  if (data.length === 0) throw new Error('série vazia')
+  return {
+    pair: 'EUR/BRL',
+    rate: data[data.length - 1].value,
+    changeDayPct: changePct(data, 1),
+    changeMonthPct: changePct(data, 21),
+    changeYearPct: changePct(data, 251),
+    source: 'live',
+    sourceLabel: 'BCB Olinda — PTAX (fechamento)',
+  }
 }
 
 export async function getFxBasket(signal?: AbortSignal): Promise<FxBasket> {
@@ -369,11 +446,11 @@ export async function getFxBasket(signal?: AbortSignal): Promise<FxBasket> {
     () => tryLiveUsdQuote(signal),
     () => mocks.FX_FALLBACK_QUOTES[0],
   )
-  const eurCnyQuotes = await liveOrFallback(
-    () => tryLiveEurCnyQuotes(signal),
-    () => [mocks.FX_FALLBACK_QUOTES[1], mocks.FX_FALLBACK_QUOTES[2]],
+  const eurQuote = await liveOrFallback(
+    () => tryLiveEurQuote(signal),
+    () => mocks.FX_FALLBACK_QUOTES[1],
   )
-  const quotes = [usdQuote, ...eurCnyQuotes, mocks.DXY_FALLBACK_QUOTE]
+  const quotes = [usdQuote, eurQuote, mocks.FX_FALLBACK_QUOTES[2], mocks.DXY_FALLBACK_QUOTE]
   const anyLive = quotes.some((q) => q.source === 'live')
   return {
     quotes,

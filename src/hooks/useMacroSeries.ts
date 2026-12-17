@@ -33,14 +33,14 @@ export function useEttjSnapshot() {
 export function useCopomDecision() {
   return useQuery({
     queryKey: macroQueryKeys.copom,
-    queryFn: () => repository.getCopomDecision(),
+    queryFn: ({ signal }) => repository.getCopomDecision(signal),
   })
 }
 
 export function useFiscalSnapshot() {
   return useQuery({
     queryKey: macroQueryKeys.fiscal,
-    queryFn: () => repository.getFiscalSnapshot(),
+    queryFn: ({ signal }) => repository.getFiscalSnapshot(signal),
   })
 }
 

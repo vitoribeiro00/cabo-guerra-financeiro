@@ -95,6 +95,12 @@ export const BCB_SGS_CODES = {
   inadimplenciaTotal: 21082, // (verificar)
   spreadBancarioTotal: 20783, // (verificar)
   taxaMediaCreditoTotal: 20714, // (verificar)
+  // NFSP (% PIB, fluxo acumulado em 12 meses) — convenção do BCB é
+  // "necessidade de financiamento" (positivo = déficit), invertida em
+  // repository.ts para o padrão do app (positivo = superávit).
+  resultadoPrimarioGovCentral: 5783,
+  resultadoPrimarioSetorPublico: 5793,
+  resultadoNominalSetorPublico: 5727,
 } as const
 
 export function fetchSelicMetaSeries(lastN: number, signal?: AbortSignal) {
@@ -111,7 +117,11 @@ export function fetchSelicMetaSeries(lastN: number, signal?: AbortSignal) {
 export function fetchSelicMetaRecent(signal?: AbortSignal) {
   const end = new Date()
   const start = new Date(end)
-  start.setDate(start.getDate() - 90)
+  // ~1 ano, não 90 dias: o Copom pode manter a taxa por vários ciclos
+  // seguidos — a janela precisa ser larga o bastante para sempre conter a
+  // última mudança de verdade, usada para derivar a última decisão do
+  // Copom (ver `findLastRateChange` em repository.ts).
+  start.setDate(start.getDate() - 370)
   const toIso = (d: Date) => d.toISOString().slice(0, 10)
   return fetchBcbSgsSeriesRange(BCB_SGS_CODES.selicMeta, toIso(start), toIso(end), signal)
 }
@@ -167,4 +177,16 @@ export function fetchSpreadBancarioTotalSeries(lastN: number, signal?: AbortSign
 
 export function fetchTaxaMediaCreditoTotalSeries(lastN: number, signal?: AbortSignal) {
   return fetchBcbSgsSeries(BCB_SGS_CODES.taxaMediaCreditoTotal, lastN, signal)
+}
+
+export function fetchResultadoPrimarioGovCentralSeries(lastN: number, signal?: AbortSignal) {
+  return fetchBcbSgsSeries(BCB_SGS_CODES.resultadoPrimarioGovCentral, lastN, signal)
+}
+
+export function fetchResultadoPrimarioSetorPublicoSeries(lastN: number, signal?: AbortSignal) {
+  return fetchBcbSgsSeries(BCB_SGS_CODES.resultadoPrimarioSetorPublico, lastN, signal)
+}
+
+export function fetchResultadoNominalSetorPublicoSeries(lastN: number, signal?: AbortSignal) {
+  return fetchBcbSgsSeries(BCB_SGS_CODES.resultadoNominalSetorPublico, lastN, signal)
 }

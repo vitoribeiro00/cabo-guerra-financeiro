@@ -1,4 +1,4 @@
-import type { EttjVertex } from './types'
+import type { DataPoint, EttjVertex } from './types'
 
 /**
  * IPCA acumulado em 12 meses a partir das variações mensais (%), compondo
@@ -61,6 +61,28 @@ export function computeExportCoverage(
  * Inclinação da curva ETTJ em bps: vértice mais longo menos vértice mais
  * curto. Com menos de 2 vértices retorna 0 (curva indefinida), nunca lança.
  */
+export interface RateChange {
+  date: string
+  before: number
+  after: number
+}
+
+/**
+ * Último ponto, varrendo de trás para frente, em que o valor de uma série
+ * (ordem cronológica ascendente) mudou — usado para derivar a última
+ * decisão do Copom a partir da própria série da meta Selic, em vez de
+ * depender só de dados mockados. `null` se a série for curta demais ou não
+ * mostrar nenhuma mudança na janela disponível.
+ */
+export function findLastRateChange(series: DataPoint<number>[]): RateChange | null {
+  for (let i = series.length - 1; i > 0; i--) {
+    if (series[i].value !== series[i - 1].value) {
+      return { date: series[i].date, before: series[i - 1].value, after: series[i].value }
+    }
+  }
+  return null
+}
+
 export function computeEttjSlopeBps(vertices: EttjVertex[]): number {
   if (vertices.length < 2) return 0
   const sorted = [...vertices].sort((a, b) => a.vertexMonths - b.vertexMonths)

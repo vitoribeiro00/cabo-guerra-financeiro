@@ -19,11 +19,18 @@ com uma força calculada a partir dos dados reais.
 
 SPA 100% client-side, sem backend/proxy. A camada de serviços
 (`src/services/macro/`) tenta conectores reais com CORS liberado no browser
-(BCB-SGS, BCB Olinda/Expectativas, frankfurter.app) e cai automaticamente
-para datasets mockados realistas e datados quando a fonte falha, está fora
-do ar ou bloqueia a requisição (CORS). Cada indicador exibe, de forma
-auditável, sua data de referência, periodicidade e selo de origem ("API ao
-vivo" ou "Dados demonstrativos").
+(BCB-SGS, BCB Olinda/Expectativas e Olinda/PTAX) e cai automaticamente para
+datasets mockados realistas e datados quando a fonte falha, está fora do ar
+ou bloqueia a requisição (CORS). Cada indicador exibe, de forma auditável,
+sua data de referência, periodicidade e selo de origem ("API ao vivo" ou
+"Dados demonstrativos").
+
+Ao vivo hoje: Selic (meta + histórico), IPCA 12m, Focus (Selic/IPCA),
+USD/BRL e EUR/BRL (PTAX), reservas internacionais, base monetária e M1-M4,
+crédito total/inadimplência/spread, resultado fiscal primário (Gov. Central
+e Setor Público) e nominal, e os números da última decisão do Copom
+(derivados da própria série da Selic — data, taxas, viés). Tudo com fallback
+automático quando a fonte falha.
 
 - `services/macro/types.ts` — contratos de dados de todas as séries.
 - `services/macro/connectors/` — um arquivo por fonte externa.
@@ -44,10 +51,13 @@ npm run build    # type-check + build de produção
 
 ## Limitações conhecidas
 
-- `frankfurter.app` e o CKAN do Tesouro Transparente bloqueiam CORS para
+- O CKAN do Tesouro Transparente (composição da DPF) bloqueia CORS para
   origens arbitrárias no navegador — por design da arquitetura 100%
-  client-side, esses domínios sempre caem para o fallback mockado (rotulado
-  na UI).
-- ETTJ/DI futuro, resumo do Copom, colchão de liquidez, dinâmica da dívida,
-  commodities e fluxo cambial não têm API pública simples para fetch direto
-  do browser — são sempre dados demonstrativos, claramente rotulados.
+  client-side, esse domínio sempre cai para o fallback mockado (rotulado na
+  UI). CNY/BRL e o índice DXY também não têm fonte gratuita com CORS aberto
+  encontrada — permanecem sempre demonstrativos.
+- ETTJ/DI futuro, o balanço de riscos/vetores citados do Copom (a ata em si
+  não tem API estruturada — só os números da decisão vêm ao vivo), colchão
+  de liquidez, dinâmica da dívida, commodities e fluxo cambial não têm API
+  pública simples para fetch direto do browser — são sempre dados
+  demonstrativos, claramente rotulados.

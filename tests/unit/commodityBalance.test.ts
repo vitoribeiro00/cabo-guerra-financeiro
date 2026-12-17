@@ -5,6 +5,7 @@ import {
   computeIpca12m,
   computeMonthsCovered,
   computeSelicReal,
+  findLastRateChange,
 } from '@/services/macro/calculations'
 
 describe('computeExportCoverage', () => {
@@ -56,6 +57,28 @@ describe('computeMonthsCovered', () => {
   it('retorna Infinity (não NaN) quando a despesa média é zero ou negativa', () => {
     expect(computeMonthsCovered(670, 0)).toBe(Infinity)
     expect(computeMonthsCovered(670, -10)).toBe(Infinity)
+  })
+})
+
+describe('findLastRateChange', () => {
+  it('encontra a última mudança varrendo de trás para frente', () => {
+    const series = [
+      { date: '2026-09-01', value: 14.0 },
+      { date: '2026-10-01', value: 13.75 },
+      { date: '2026-11-01', value: 13.75 },
+      { date: '2026-12-01', value: 13.75 },
+    ]
+    expect(findLastRateChange(series)).toEqual({ date: '2026-10-01', before: 14.0, after: 13.75 })
+  })
+
+  it('retorna null quando a série é constante ou tem menos de 2 pontos', () => {
+    expect(findLastRateChange([{ date: '2026-12-01', value: 13.75 }])).toBeNull()
+    expect(
+      findLastRateChange([
+        { date: '2026-11-01', value: 13.75 },
+        { date: '2026-12-01', value: 13.75 },
+      ]),
+    ).toBeNull()
   })
 })
 
