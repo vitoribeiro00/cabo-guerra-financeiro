@@ -3,8 +3,8 @@ import * as bcbExpectations from './connectors/bcbExpectations'
 import * as bcbPtax from './connectors/bcbPtax'
 import * as bcbSgs from './connectors/bcbSgs'
 import * as ibovespa from './connectors/ibovespa'
+import * as internalApi from './connectors/internalApi'
 import * as fallbackOnly from './connectors/staticFallbackOnly'
-import * as tesouroTransparente from './connectors/tesouroTransparente'
 import * as mocks from './mocks'
 import { withFallbackMeta, withLiveMeta } from './meta'
 import type {
@@ -150,8 +150,24 @@ export async function getFocusSnapshot(signal?: AbortSignal): Promise<FocusSnaps
   )
 }
 
-export async function getEttjSnapshot(): Promise<EttjSnapshot> {
-  return fallbackOnly.getEttjSnapshotFallback()
+export async function getEttjSnapshot(signal?: AbortSignal): Promise<EttjSnapshot> {
+  return liveOrFallback(
+    async () => {
+      const api = await internalApi.fetchEttjFromApi(signal)
+      if (api.vertices.length === 0) throw new Error('sem vértices')
+      return withLiveMeta<EttjSnapshot>({
+        current: api.vertices,
+        // ANBIMA só disponibiliza a curva do dia — comparação com 30/90 dias
+        // atrás continua sendo uma referência estimada.
+        daysAgo30: mocks.ETTJ_30D_AGO_MOCK,
+        daysAgo90: mocks.ETTJ_90D_AGO_MOCK,
+        asOf: api.asOf,
+        periodicity: 'daily',
+        sourceLabel: 'ANBIMA (curva PREF, via proxy) — comparação com 30/90 dias atrás é estimada',
+      })
+    },
+    () => fallbackOnly.getEttjSnapshotFallback(),
+  )
 }
 
 function buildCopomRiskBalance(biasSignal: CopomDecision['biasSignal']): string {
@@ -249,13 +265,14 @@ export async function getFiscalSnapshot(signal?: AbortSignal): Promise<FiscalSna
 export async function getDpfComposition(signal?: AbortSignal): Promise<DpfComposition> {
   return liveOrFallback(
     async () => {
-      const slices = await tesouroTransparente.fetchDpfCompositionRaw(signal)
+      const api = await internalApi.fetchDpfCompositionFromApi(signal)
+      if (api.slices.length === 0) throw new Error('sem fatias de composição')
       return withLiveMeta<DpfComposition>({
-        slices,
-        totalStockBRLbi: mocks.DPF_COMPOSITION_MOCK_TOTAL_STOCK_BRLBI,
-        asOf: new Date().toISOString().slice(0, 10),
+        slices: api.slices,
+        totalStockBRLbi: api.totalStockBRLbi,
+        asOf: api.asOf,
         periodicity: 'monthly',
-        sourceLabel: 'Tesouro Transparente (CKAN) — participação por indexador; estoque total estimado',
+        sourceLabel: 'Tesouro Transparente (planilha "Estoque da DPF", via proxy)',
       })
     },
     () =>
@@ -462,12 +479,48 @@ export async function getFxBasket(signal?: AbortSignal): Promise<FxBasket> {
   }
 }
 
-export async function getCommodityPrices(): Promise<CommodityPrices> {
-  return fallbackOnly.getCommodityPricesFallback()
+export async function getCommodityPrices(signal?: AbortSignal): Promise<CommodityPrices> {
+  return liveOrFallback(
+    async () => {
+      const api = await internalApi.fetchCommodityPricesFromApi(signal)
+      const liveByCommodity = new Map(api.items.map((item) => [item.commodity, item]))
+      const items = mocks.COMMODITY_PRICES_MOCK.map((mockItem) => {
+        const live = liveByCommodity.get(mockItem.commodity)
+        if (!live) return mockItem
+        return {
+          ...mockItem,
+          price: live.price,
+          changePct30d: live.changePct30d,
+          source: 'live' as const,
+          sourceLabel: 'Yahoo Finance (endpoint não-oficial, via proxy)',
+        }
+      })
+      return withLiveMeta<CommodityPrices>({
+        items,
+        asOf: api.asOf,
+        periodicity: 'daily',
+        sourceLabel: 'Cesta mista: ver origem de cada commodity',
+      })
+    },
+    () => fallbackOnly.getCommodityPricesFallback(),
+  )
 }
 
-export async function getCommodityBalances(): Promise<CommodityBalances> {
-  return fallbackOnly.getCommodityBalancesFallback()
+export async function getCommodityBalances(signal?: AbortSignal): Promise<CommodityBalances> {
+  return liveOrFallback(
+    async () => {
+      const api = await internalApi.fetchCommodityBalanceFromApi(signal)
+      return {
+        items: api.items,
+        source: api.anyLive ? 'live' : 'fallback',
+        asOf: api.asOf,
+        periodicity: 'annual',
+        sourceLabel: api.anyLive ? 'Cesta mista: ver origem de cada commodity (IBGE-SIDRA/Comex Stat)' : 'Nenhuma fonte ao vivo respondeu',
+        fetchedAt: new Date().toISOString(),
+      }
+    },
+    () => fallbackOnly.getCommodityBalancesFallback(),
+  )
 }
 
 // ---------------------------------------------------------------------------

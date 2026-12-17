@@ -26,7 +26,7 @@ export function useFocusSnapshot() {
 export function useEttjSnapshot() {
   return useQuery({
     queryKey: macroQueryKeys.ettj,
-    queryFn: () => repository.getEttjSnapshot(),
+    queryFn: ({ signal }) => repository.getEttjSnapshot(signal),
   })
 }
 
@@ -96,14 +96,14 @@ export function useFxBasket() {
 export function useCommodityPrices() {
   return useQuery({
     queryKey: macroQueryKeys.commodityPrices,
-    queryFn: () => repository.getCommodityPrices(),
+    queryFn: ({ signal }) => repository.getCommodityPrices(signal),
   })
 }
 
 export function useCommodityBalances() {
   return useQuery({
     queryKey: macroQueryKeys.commodityBalances,
-    queryFn: () => repository.getCommodityBalances(),
+    queryFn: ({ signal }) => repository.getCommodityBalances(signal),
   })
 }
 

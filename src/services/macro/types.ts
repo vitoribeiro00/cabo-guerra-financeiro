@@ -174,6 +174,8 @@ export interface CommodityPricePoint {
   currency: 'USD' | 'BRL'
   price: number
   changePct30d: number
+  source: DataSource
+  sourceLabel: string
 }
 
 export interface CommodityPrices extends SourceMeta {
@@ -192,6 +194,8 @@ export interface CommodityBalancePoint {
   surplusVolume: number
   /** = exportsVolume / surplusVolume * 100, guardado contra surplus <= 0 */
   exportCoveragePct: number | null
+  source: DataSource
+  sourceLabel: string
 }
 
 export interface CommodityBalances extends SourceMeta {
