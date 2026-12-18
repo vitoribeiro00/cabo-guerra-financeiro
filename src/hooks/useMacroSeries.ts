@@ -61,7 +61,7 @@ export function useDebtDynamics() {
 export function useLiquidityCushion() {
   return useQuery({
     queryKey: macroQueryKeys.liquidityCushion,
-    queryFn: () => repository.getLiquidityCushion(),
+    queryFn: ({ signal }) => repository.getLiquidityCushion(signal),
   })
 }
 

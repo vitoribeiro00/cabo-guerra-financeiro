@@ -9,6 +9,7 @@ import {
 import { sumSidraTonnes } from '@/services/macro/parsers/ibgeSidra'
 import { parseAnbimaEttjCsv } from '@/services/macro/parsers/anbimaEttj'
 import { extractDpfComposition, monthLabelToIso } from '@/services/macro/parsers/tesouroDpfXlsx'
+import { extractLiquidityCushion } from '@/services/macro/parsers/tesouroLiquidityAnnex'
 import { parseYahooChartResponse } from '@/services/macro/parsers/yahooCommodity'
 
 describe('parseAnbimaEttjCsv', () => {
@@ -144,6 +145,34 @@ describe('extractDpfComposition', () => {
     const selicShare = result.slices.find((s) => s.indexer === 'Selic')!.shareOfTotalPct
     const total = 2983 + 1848 + 514 + 2159 + 103 + 243
     expect(selicShare).toBeCloseTo((2983 / total) * 100, 6) // segue usando 2983, não 500
+  })
+})
+
+describe('extractLiquidityCushion', () => {
+  // Estrutura reduzida da aba "6.1 - Reserva de Liquidez" do anexo do RMD:
+  // Mês (Date) | Reserva de Liquidez (R$ bi) | Valor Prudencial (3 meses) | Índice de Liquidez (meses).
+  const rows = [
+    ['ANEXO 6.1 -  RESERVA DE LIQUIDEZ'],
+    [],
+    [],
+    ['Mês', 'Reserva de Liquidez', 'Valor Prudencial (3 meses)', 'Índice de Liquidez'],
+    [null, '(R$ Bilhões)', '(R$ Bilhões)', '(Meses)'],
+    [new Date('2026-08-31'), 1208.12, 336.35, 7.18],
+    [new Date('2026-09-30'), 1272.56, 141.06, 7.71],
+    [new Date('2026-10-31'), 1254.09, 220.53, 8.1],
+    [],
+    [],
+  ]
+
+  it('lê a última linha com dados (mês mais recente), não a primeira', () => {
+    const result = extractLiquidityCushion(rows)
+    expect(result.asOf).toBe('2026-10-31')
+    expect(result.cushionBRLbi).toBe(1254.09)
+    expect(result.monthsCovered).toBe(8.1)
+  })
+
+  it('lança erro quando nenhuma linha tem os 4 campos preenchidos', () => {
+    expect(() => extractLiquidityCushion([['sem dados aqui'], []])).toThrow()
   })
 })
 

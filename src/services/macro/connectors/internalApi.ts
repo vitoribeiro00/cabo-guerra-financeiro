@@ -44,3 +44,13 @@ export interface DpfCompositionApiResponse {
 export function fetchDpfCompositionFromApi(signal?: AbortSignal): Promise<DpfCompositionApiResponse> {
   return fetchJson<DpfCompositionApiResponse>('/api/dpf-composition', { signal, timeoutMs: 15000 })
 }
+
+export interface LiquidityCushionApiResponse {
+  asOf: string
+  cushionBRLbi: number
+  monthsCovered: number
+}
+
+export function fetchLiquidityCushionFromApi(signal?: AbortSignal): Promise<LiquidityCushionApiResponse> {
+  return fetchJson<LiquidityCushionApiResponse>('/api/liquidity-cushion', { signal, timeoutMs: 15000 })
+}

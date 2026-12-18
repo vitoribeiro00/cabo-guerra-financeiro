@@ -35,8 +35,10 @@ demonstrativos").
   do Copom (data/taxas/viés derivados da série da Selic).
 - Via `/api/*` (serverless): curva ETTJ (ANBIMA), preços de 6 das 7
   commodities (Yahoo Finance), balanço físico de commodities — produção via
-  IBGE-SIDRA/LSPA e exportação via Comex Stat — e composição da Dívida
-  Pública Federal por indexador (planilha do Tesouro Transparente).
+  IBGE-SIDRA/LSPA e exportação via Comex Stat —, composição da Dívida
+  Pública Federal por indexador (planilha do Tesouro Transparente) e o
+  colchão de liquidez do Tesouro (Reserva de Liquidez + Índice de Liquidez,
+  Anexo 6.1 do Relatório Mensal da Dívida).
 
 **Só funciona em produção (Vercel), não em `npm run dev`:** as rotas
 `/api/*` só existem quando o Vercel builda o projeto — rodando localmente
@@ -54,8 +56,8 @@ localmente, use `vercel dev`.
   cai no mock em qualquer falha, nunca rejeita a Promise.
 - `services/macro/rules.ts` — motor de regras/limiares → nível de alerta.
 - `services/macro/agents/` — motor do "cabo de guerra" (score por agente).
-- `api/` — as 4 serverless functions (`ettj`, `commodity-prices`,
-  `commodity-balance`, `dpf-composition`).
+- `api/` — as 5 serverless functions (`ettj`, `commodity-prices`,
+  `commodity-balance`, `dpf-composition`, `liquidity-cushion`).
 
 ## Rodando localmente
 

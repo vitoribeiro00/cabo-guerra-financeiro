@@ -290,8 +290,25 @@ export async function getDebtDynamics(): Promise<DebtDynamics> {
   return fallbackOnly.getDebtDynamicsFallback()
 }
 
-export async function getLiquidityCushion(): Promise<LiquidityCushion> {
-  return fallbackOnly.getLiquidityCushionFallback()
+export async function getLiquidityCushion(signal?: AbortSignal): Promise<LiquidityCushion> {
+  return liveOrFallback(
+    async () => {
+      const api = await internalApi.fetchLiquidityCushionFromApi(signal)
+      // O Tesouro já publica o "Índice de Liquidez" (meses cobertos) pronto —
+      // a despesa média mensal é reconstituída a partir dele para manter os
+      // dois números exibidos na UI consistentes entre si.
+      const monthlyAvgExpenditureBRLbi = api.cushionBRLbi / api.monthsCovered
+      return withLiveMeta<LiquidityCushion>({
+        cushionBRLbi: api.cushionBRLbi,
+        monthlyAvgExpenditureBRLbi,
+        monthsCovered: api.monthsCovered,
+        asOf: api.asOf,
+        periodicity: 'monthly',
+        sourceLabel: 'Tesouro Transparente — Relatório Mensal da Dívida, Anexo 6.1 (Reserva de Liquidez, via proxy)',
+      })
+    },
+    () => fallbackOnly.getLiquidityCushionFallback(),
+  )
 }
 
 // ---------------------------------------------------------------------------
