@@ -1,12 +1,9 @@
 import { AgentForceCard } from './AgentForceCard'
+import { TugOfWarCharacters } from './TugOfWarCharacters'
 import { Card, Section } from '@/components/shared/Section'
 import { InfoTooltip } from '@/components/layout/InfoTooltip'
 import { formatNumber } from '@/services/macro/formatters'
 import { useTugOfWar } from '@/hooks/useTugOfWar'
-
-function clampPct(netScore: number): number {
-  return Math.min(100, Math.max(0, (netScore + 100) / 2))
-}
 
 export function TugOfWarStage() {
   const { state, isLoading } = useTugOfWar()
@@ -26,13 +23,7 @@ export function TugOfWarStage() {
                 <span>⬅ Estímulo (juro baixo, crédito farto)</span>
                 <span>Aperto (juro alto, defesa da moeda) ➡</span>
               </div>
-              <div className="relative h-5 w-full rounded-full bg-gradient-to-r from-chart-1/70 via-surface-3 to-chart-8/70">
-                <div
-                  className="absolute top-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 rounded-full border-4 border-surface bg-ink-primary shadow-lg"
-                  style={{ left: `${clampPct(state.netScore)}%` }}
-                  title={`Placar líquido: ${formatNumber(state.netScore, 0)}`}
-                />
-              </div>
+              <TugOfWarCharacters agents={state.agents} netScore={state.netScore} />
               <p className="text-center text-sm font-medium text-ink-primary">
                 {state.netLabel} <span className="text-ink-muted">(placar líquido: {formatNumber(state.netScore, 0)})</span>
               </p>
