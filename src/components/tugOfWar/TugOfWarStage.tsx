@@ -31,7 +31,10 @@ export function TugOfWarStage() {
                 Cada agente tem uma direção fixa (para qual lado puxa no próprio interesse) e uma força 0-100
                 calculada a partir dos dados reais (juros, inflação, dívida, crédito). O placar líquido é a média das
                 forças assinadas pela direção de cada agente — perto de zero significa equilíbrio tenso, nos extremos
-                significa que um lado está dominando.
+                significa que um lado está dominando. É 3 agentes contra 1 nessa configuração (Governo, Empresários e
+                Clientes puxam pro juro baixo; só o Mercado puxa pro juro alto): mesmo quando a Selic está elevada e a
+                força do Mercado sobe bastante, ele só vira o jogo sozinho se superar bem a média dos outros três — não
+                basta ter uma força individual alta.
               </InfoTooltip>
             </div>
 

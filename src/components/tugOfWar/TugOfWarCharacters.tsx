@@ -1,4 +1,4 @@
-import { useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import type { AgentForce } from '@/services/macro/types'
 
 interface TugOfWarCharactersProps {
@@ -8,13 +8,20 @@ interface TugOfWarCharactersProps {
 
 type Mood = 'happy' | 'sad' | 'neutral'
 
-// Inclinação 3D leve (CSS perspective, sem libs): descanso levemente "de
-// cima" por padrão; segue o mouse dentro desses limites (graus).
+// Inclinação 3D interativa (CSS perspective, sem libs): descanso levemente
+// "de cima" por padrão; segue o mouse dentro desses limites (graus).
 const REST_TILT_X = 10
-const MAX_TILT_X_DELTA = 6
-const MAX_TILT_Y = 10
+const MAX_TILT_X_DELTA = 5
+const MAX_TILT_Y = 8
 const prefersReducedMotion =
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// A profundidade de verdade vem daqui: a cena não é 1 plano só girando (o
+// que parece "chapado"), e sim 4 camadas em Z diferentes dentro do mesmo
+// espaço 3D (preserve-3d) — ao girar, cada camada varre um arco diferente
+// (paralaxe), exatamente como objetos a distâncias diferentes de um eixo
+// de rotação.
+const LAYER_Z = { ground: -22, body: -7, head: 8, label: 20 }
 
 const STAGE_WIDTH = 760
 const STAGE_HEIGHT = 232
@@ -73,50 +80,92 @@ function TeamBanner({ x, mood }: { x: number; mood: Mood }) {
   )
 }
 
-interface CharacterProps {
-  agent: AgentForce
-  x: number
+interface CharacterGeometry {
+  id: string
+  color: string
   mood: Mood
+  label: string
+  labelX: number
+  headCx: number
+  headCy: number
+  shoulder: { x: number; y: number }
+  hip: { x: number; y: number }
+  frontFoot: { x: number; y: number }
+  backFoot: { x: number; y: number }
+  handLeft: { x: number; y: number }
+  handRight: { x: number; y: number }
 }
 
-/** Figura em palito puxando a corda: o aperto de mão fica fixo na corda (x, ROPE_Y); o resto do corpo se inclina para o lado contrário ao centro — mais, se esse lado estiver ganhando agora. */
-function Character({ agent, x, mood }: CharacterProps) {
+/** Geometria de uma figura em palito puxando a corda: o aperto de mão fica fixo na corda (x, ROPE_Y); o resto do corpo se inclina para o lado contrário ao centro — mais, se esse lado estiver ganhando agora. */
+function computeCharacterGeometry(agent: AgentForce, x: number, mood: Mood): CharacterGeometry {
   const awayDir = agent.direction // -1 = inclina p/ esquerda, +1 = inclina p/ direita
   const lean = mood === 'happy' ? 1.3 : mood === 'sad' ? 0.6 : 1
-  const color = TEAM_COLOR[agent.direction]
 
-  const headCx = x + awayDir * 16 * lean
-  const headCy = 56
-  const shoulder = { x: x + awayDir * 11 * lean, y: 72 }
-  const hip = { x: x + awayDir * 3 * lean, y: 114 }
-  const frontFoot = { x: x - awayDir * 16 * lean, y: 182 }
-  const backFoot = { x: x + awayDir * 22 * lean, y: 180 }
-  const handLeft = { x: x - 5, y: ROPE_Y }
-  const handRight = { x: x + 5, y: ROPE_Y }
+  return {
+    id: agent.id,
+    color: TEAM_COLOR[agent.direction],
+    mood,
+    label: agent.label,
+    labelX: x,
+    headCx: x + awayDir * 16 * lean,
+    headCy: 56,
+    shoulder: { x: x + awayDir * 11 * lean, y: 72 },
+    hip: { x: x + awayDir * 3 * lean, y: 114 },
+    frontFoot: { x: x - awayDir * 16 * lean, y: 182 },
+    backFoot: { x: x + awayDir * 22 * lean, y: 180 },
+    handLeft: { x: x - 5, y: ROPE_Y },
+    handRight: { x: x + 5, y: ROPE_Y },
+  }
+}
 
+function CharacterBody({ g }: { g: CharacterGeometry }) {
   return (
     <g>
-      <text x={x} y={38} textAnchor="middle" className="fill-ink-secondary text-[13px] font-medium">
-        {agent.label}
-      </text>
+      <line x1={g.hip.x} y1={g.hip.y} x2={g.frontFoot.x} y2={g.frontFoot.y} stroke={g.color} strokeWidth={3} strokeLinecap="round" />
+      <line x1={g.hip.x} y1={g.hip.y} x2={g.backFoot.x} y2={g.backFoot.y} stroke={g.color} strokeWidth={3} strokeLinecap="round" />
+      <line x1={g.shoulder.x} y1={g.shoulder.y} x2={g.hip.x} y2={g.hip.y} stroke={g.color} strokeWidth={3.5} strokeLinecap="round" />
+      <line x1={g.shoulder.x} y1={g.shoulder.y} x2={g.handLeft.x} y2={g.handLeft.y} stroke={g.color} strokeWidth={2.5} strokeLinecap="round" />
+      <line x1={g.shoulder.x} y1={g.shoulder.y} x2={g.handRight.x} y2={g.handRight.y} stroke={g.color} strokeWidth={2.5} strokeLinecap="round" />
+    </g>
+  )
+}
 
-      <line x1={hip.x} y1={hip.y} x2={frontFoot.x} y2={frontFoot.y} stroke={color} strokeWidth={3} strokeLinecap="round" />
-      <line x1={hip.x} y1={hip.y} x2={backFoot.x} y2={backFoot.y} stroke={color} strokeWidth={3} strokeLinecap="round" />
-      <line x1={shoulder.x} y1={shoulder.y} x2={hip.x} y2={hip.y} stroke={color} strokeWidth={3.5} strokeLinecap="round" />
-      <line x1={shoulder.x} y1={shoulder.y} x2={handLeft.x} y2={handLeft.y} stroke={color} strokeWidth={2.5} strokeLinecap="round" />
-      <line x1={shoulder.x} y1={shoulder.y} x2={handRight.x} y2={handRight.y} stroke={color} strokeWidth={2.5} strokeLinecap="round" />
-
-      <circle cx={headCx} cy={headCy} r={12} fill={color} />
-      <circle cx={headCx - 4} cy={headCy - 3} r={1.6} className="fill-page" />
-      <circle cx={headCx + 4} cy={headCy - 3} r={1.6} className="fill-page" />
+function CharacterHead({ g }: { g: CharacterGeometry }) {
+  return (
+    <g>
+      <circle cx={g.headCx} cy={g.headCy} r={12} fill={g.color} />
+      <circle cx={g.headCx - 4} cy={g.headCy - 3} r={1.6} className="fill-page" />
+      <circle cx={g.headCx + 4} cy={g.headCy - 3} r={1.6} className="fill-page" />
       <path
-        d={mouthPath(headCx, headCy, mood)}
+        d={mouthPath(g.headCx, g.headCy, g.mood)}
         fill="none"
-        className={mood === 'happy' ? 'stroke-status-good' : mood === 'sad' ? 'stroke-status-critical' : 'stroke-page'}
+        className={g.mood === 'happy' ? 'stroke-status-good' : g.mood === 'sad' ? 'stroke-status-critical' : 'stroke-page'}
         strokeWidth={1.8}
         strokeLinecap="round"
       />
     </g>
+  )
+}
+
+function CharacterLabel({ g }: { g: CharacterGeometry }) {
+  return (
+    <text x={g.labelX} y={38} textAnchor="middle" className="fill-ink-secondary text-[13px] font-medium">
+      {g.label}
+    </text>
+  )
+}
+
+/** Um `<svg>` por camada de profundidade, todos empilhados e alinhados ao mesmo viewBox — só o translateZ (aplicado por fora) difere entre eles. */
+function Layer({ z, children }: { z: number; children: ReactNode }) {
+  return (
+    <svg
+      viewBox={`0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`}
+      className="absolute inset-0 h-full w-full overflow-visible"
+      style={{ transform: `translateZ(${z}px)` }}
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
   )
 }
 
@@ -129,6 +178,11 @@ export function TugOfWarCharacters({ agents, netScore }: TugOfWarCharactersProps
   const knotCx = ROPE_X_MIN + (clampPct(netScore) / 100) * (ROPE_X_MAX - ROPE_X_MIN)
   const leftMood = moodFor(-1, netScore)
   const rightMood = moodFor(1, netScore)
+
+  const geometries = [
+    ...leftAgents.map((agent, i) => computeCharacterGeometry(agent, leftX[i], leftMood)),
+    ...rightAgents.map((agent, i) => computeCharacterGeometry(agent, rightX[i], rightMood)),
+  ]
 
   const [tilt, setTilt] = useState({ rx: prefersReducedMotion ? 0 : REST_TILT_X, ry: 0 })
   const [isFollowing, setIsFollowing] = useState(false)
@@ -148,21 +202,19 @@ export function TugOfWarCharacters({ agents, netScore }: TugOfWarCharactersProps
   }
 
   return (
-    <div className="[perspective:1100px]" onPointerMove={handlePointerMove} onPointerLeave={handlePointerLeave}>
+    <div className="[perspective:1300px]" onPointerMove={handlePointerMove} onPointerLeave={handlePointerLeave}>
       <div
-        className="[transform-style:preserve-3d]"
+        role="img"
+        aria-label={`Cabo de guerra: time Estímulo (${TEAM_BANNER[leftMood].text.replace('🏆 ', '').toLowerCase()}) vs. time Aperto (${TEAM_BANNER[rightMood].text.replace('🏆 ', '').toLowerCase()})`}
+        className="relative [transform-style:preserve-3d]"
         style={{
+          aspectRatio: `${STAGE_WIDTH} / ${STAGE_HEIGHT}`,
           transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
           transition: `transform ${isFollowing ? 60 : 400}ms ${isFollowing ? 'linear' : 'ease-out'}`,
-          boxShadow: `${-tilt.ry * 1.4}px ${14 + (tilt.rx - REST_TILT_X) * 1.2}px 28px rgba(0,0,0,0.45)`,
+          boxShadow: `${-tilt.ry * 2}px ${18 + (tilt.rx - REST_TILT_X) * 1.6}px 40px rgba(0,0,0,0.5)`,
         }}
       >
-        <svg
-          viewBox={`0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`}
-          className="h-auto w-full"
-          role="img"
-          aria-label={`Cabo de guerra: time Estímulo (${TEAM_BANNER[leftMood].text.replace('🏆 ', '').toLowerCase()}) vs. time Aperto (${TEAM_BANNER[rightMood].text.replace('🏆 ', '').toLowerCase()})`}
-        >
+        <Layer z={LAYER_Z.ground}>
           <defs>
             {/* userSpaceOnUse: o padrão objectBoundingBox não pinta numa <line> horizontal, cuja bounding box tem altura zero. */}
             <linearGradient id="tugOfWarRope" gradientUnits="userSpaceOnUse" x1={ROPE_X_MIN} x2={ROPE_X_MAX} y1={ROPE_Y} y2={ROPE_Y}>
@@ -170,21 +222,38 @@ export function TugOfWarCharacters({ agents, netScore }: TugOfWarCharactersProps
               <stop offset="50%" stopColor="#2c2c2a" stopOpacity={1} />
               <stop offset="100%" stopColor="#e66767" stopOpacity={0.7} />
             </linearGradient>
+            <radialGradient id="tugOfWarShadow">
+              <stop offset="0%" stopColor="#000000" stopOpacity={0.55} />
+              <stop offset="100%" stopColor="#000000" stopOpacity={0} />
+            </radialGradient>
           </defs>
 
+          {geometries.map((g) => (
+            <ellipse key={g.id} cx={g.labelX} cy={186} rx={26} ry={8} fill="url(#tugOfWarShadow)" />
+          ))}
           <line x1={ROPE_X_MIN} y1={ROPE_Y} x2={ROPE_X_MAX} y2={ROPE_Y} stroke="url(#tugOfWarRope)" strokeWidth={5} strokeLinecap="round" />
           <circle cx={knotCx} cy={ROPE_Y} r={11} className="fill-ink-primary stroke-surface" strokeWidth={4} />
+        </Layer>
 
+        <Layer z={LAYER_Z.body}>
+          {geometries.map((g) => (
+            <CharacterBody key={g.id} g={g} />
+          ))}
+        </Layer>
+
+        <Layer z={LAYER_Z.head}>
+          {geometries.map((g) => (
+            <CharacterHead key={g.id} g={g} />
+          ))}
+        </Layer>
+
+        <Layer z={LAYER_Z.label}>
           <TeamBanner x={LEFT_ZONE.bannerX} mood={leftMood} />
           <TeamBanner x={RIGHT_ZONE.bannerX} mood={rightMood} />
-
-          {leftAgents.map((agent, i) => (
-            <Character key={agent.id} agent={agent} x={leftX[i]} mood={leftMood} />
+          {geometries.map((g) => (
+            <CharacterLabel key={g.id} g={g} />
           ))}
-          {rightAgents.map((agent, i) => (
-            <Character key={agent.id} agent={agent} x={rightX[i]} mood={rightMood} />
-          ))}
-        </svg>
+        </Layer>
       </div>
     </div>
   )
