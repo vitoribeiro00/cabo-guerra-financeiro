@@ -1,4 +1,4 @@
-import type { DataPoint, MonetaryAggregatesPoint } from '../types'
+import type { DataPoint, MonetaryAggregatesPoint } from '../types.ts'
 
 export const MONETARY_AGGREGATES_MOCK_DATA: DataPoint<MonetaryAggregatesPoint>[] = [
   { date: '2025-12-31', value: { monetaryBase_BRLbi: 455, m1_BRLbi: 900, m2_BRLbi: 6800, m4_BRLbi: 11100 } },

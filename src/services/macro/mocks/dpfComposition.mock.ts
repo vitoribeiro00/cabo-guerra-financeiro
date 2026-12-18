@@ -1,4 +1,4 @@
-import type { DpfCompositionSlice } from '../types'
+import type { DpfCompositionSlice } from '../types.ts'
 
 export const DPF_COMPOSITION_MOCK: DpfCompositionSlice[] = [
   { indexer: 'Selic', shareOfTotalPct: 38 },

@@ -1,4 +1,4 @@
-import type { FocusHorizonEstimate } from '../types'
+import type { FocusHorizonEstimate } from '../types.ts'
 
 export const FOCUS_SELIC_MOCK: FocusHorizonEstimate[] = [
   { horizon: '2026', median: 15.0 },

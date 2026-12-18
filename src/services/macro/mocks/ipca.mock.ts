@@ -1,4 +1,4 @@
-import type { DataPoint } from '../types'
+import type { DataPoint } from '../types.ts'
 
 // Variação mensal do IPCA (%). Os últimos 12 valores (dez/2025-nov/2026)
 // compõem geometricamente para ~4,3% em 12 meses (computeIpca12m).

@@ -1,4 +1,4 @@
-import type { EttjVertex } from '../types'
+import type { EttjVertex } from '../types.ts'
 
 // Curva em formato "corcunda": cai nos vértices curtos/médios (mercado
 // precifica cortes da Selic) e volta a subir no longo prazo (prêmio de

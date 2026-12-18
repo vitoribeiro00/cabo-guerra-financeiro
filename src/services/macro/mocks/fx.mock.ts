@@ -1,4 +1,4 @@
-import type { FxQuote } from '../types'
+import type { FxQuote } from '../types.ts'
 
 export const FX_FALLBACK_QUOTES: FxQuote[] = [
   { pair: 'USD/BRL', rate: 5.92, changeDayPct: 0.3, changeMonthPct: 1.8, changeYearPct: 6.5, source: 'fallback', sourceLabel: 'Mock — PTAX (fallback)' },

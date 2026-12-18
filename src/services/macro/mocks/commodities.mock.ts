@@ -1,5 +1,5 @@
-import { computeExportCoverage } from '../calculations'
-import type { CommodityBalancePoint, CommodityId, CommodityPricePoint } from '../types'
+import { computeExportCoverage } from '../calculations.ts'
+import type { CommodityBalancePoint, CommodityId, CommodityPricePoint } from '../types.ts'
 
 export const COMMODITY_PRICES_MOCK_ASOF = '2026-12-16'
 export const COMMODITY_BALANCES_MOCK_ASOF = '2026-12-01'

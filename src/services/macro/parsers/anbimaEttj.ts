@@ -1,4 +1,4 @@
-import type { EttjVertex } from '../types'
+import type { EttjVertex } from '../types.ts'
 
 export interface ParsedAnbimaEttj {
   asOf: string

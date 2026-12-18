@@ -1,4 +1,4 @@
-import type { DataPoint, EttjVertex } from './types'
+import type { DataPoint, EttjVertex } from './types.ts'
 
 /**
  * IPCA acumulado em 12 meses a partir das variações mensais (%), compondo

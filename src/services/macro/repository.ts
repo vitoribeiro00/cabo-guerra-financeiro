@@ -1,12 +1,12 @@
-import { computeIpca12m, computeSelicReal, findLastRateChange } from './calculations'
-import * as bcbExpectations from './connectors/bcbExpectations'
-import * as bcbPtax from './connectors/bcbPtax'
-import * as bcbSgs from './connectors/bcbSgs'
-import * as ibovespa from './connectors/ibovespa'
-import * as internalApi from './connectors/internalApi'
-import * as fallbackOnly from './connectors/staticFallbackOnly'
-import * as mocks from './mocks'
-import { withFallbackMeta, withLiveMeta } from './meta'
+import { computeIpca12m, computeSelicReal, findLastRateChange } from './calculations.ts'
+import * as bcbExpectations from './connectors/bcbExpectations.ts'
+import * as bcbPtax from './connectors/bcbPtax.ts'
+import * as bcbSgs from './connectors/bcbSgs.ts'
+import * as ibovespa from './connectors/ibovespa.ts'
+import * as internalApi from './connectors/internalApi.ts'
+import * as fallbackOnly from './connectors/staticFallbackOnly.ts'
+import * as mocks from './mocks/index.ts'
+import { withFallbackMeta, withLiveMeta } from './meta.ts'
 import type {
   CapitalFlowSnapshot,
   CommodityBalances,
@@ -28,7 +28,7 @@ import type {
   MonetaryAggregatesSeries,
   ReservesSeries,
   SelicSeries,
-} from './types'
+} from './types.ts'
 
 /**
  * Séries do BCB-SGS publicam em unidades inconsistentes entre si (algumas em

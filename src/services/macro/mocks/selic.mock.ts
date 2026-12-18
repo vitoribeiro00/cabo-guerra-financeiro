@@ -1,4 +1,4 @@
-import type { DataPoint } from '../types'
+import type { DataPoint } from '../types.ts'
 
 export const SELIC_META_MOCK_DATA: DataPoint<number>[] = [
   { date: '2025-12-10', value: 15.25 },

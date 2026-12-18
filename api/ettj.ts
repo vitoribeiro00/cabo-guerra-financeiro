@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { parseAnbimaEttjCsv } from '../src/services/macro/parsers/anbimaEttj'
+import { parseAnbimaEttjCsv } from '../src/services/macro/parsers/anbimaEttj.ts'
 
 // Proxy server-to-server para a estimação diária da ETTJ da ANBIMA — o site
 // não libera CORS para fetch direto do browser, mas um servidor não tem essa

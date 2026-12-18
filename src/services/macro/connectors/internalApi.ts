@@ -1,5 +1,5 @@
-import { fetchJson } from '../httpClient'
-import type { CommodityBalancePoint, DpfCompositionSlice, EttjVertex } from '../types'
+import { fetchJson } from '../httpClient.ts'
+import type { CommodityBalancePoint, DpfCompositionSlice, EttjVertex } from '../types.ts'
 
 export interface EttjApiResponse {
   asOf: string

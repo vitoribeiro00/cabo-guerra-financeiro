@@ -3,9 +3,9 @@
 // `SourceMeta`/`SeriesResult` dos domínios "live", envolvidos em
 // `Promise.resolve` só para manter a mesma assinatura assíncrona que o
 // restante da camada de repositório usa.
-import { computeMonthsCovered } from '../calculations'
-import { withFallbackMeta } from '../meta'
-import * as mocks from '../mocks'
+import { computeMonthsCovered } from '../calculations.ts'
+import { withFallbackMeta } from '../meta.ts'
+import * as mocks from '../mocks/index.ts'
 import type {
   CapitalFlowSnapshot,
   CommodityBalances,
@@ -15,7 +15,7 @@ import type {
   EttjSnapshot,
   FiscalSnapshot,
   LiquidityCushion,
-} from '../types'
+} from '../types.ts'
 
 export async function getEttjSnapshotFallback(): Promise<EttjSnapshot> {
   return withFallbackMeta<EttjSnapshot>({

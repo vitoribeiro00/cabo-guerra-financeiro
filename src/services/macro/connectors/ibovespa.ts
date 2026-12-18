@@ -1,4 +1,4 @@
-import { fetchJson } from '../httpClient'
+import { fetchJson } from '../httpClient.ts'
 
 interface BrapiQuoteResult {
   symbol: string

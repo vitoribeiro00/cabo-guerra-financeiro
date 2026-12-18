@@ -1,5 +1,5 @@
-import { fetchJson } from '../httpClient'
-import type { DataPoint } from '../types'
+import { fetchJson } from '../httpClient.ts'
+import type { DataPoint } from '../types.ts'
 
 const PTAX_BASE = 'https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata'
 

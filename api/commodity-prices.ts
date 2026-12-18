@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { parseYahooChartResponse, YAHOO_COMMODITY_TICKERS, type YahooChartResponse } from '../src/services/macro/parsers/yahooCommodity'
+import { parseYahooChartResponse, YAHOO_COMMODITY_TICKERS, type YahooChartResponse } from '../src/services/macro/parsers/yahooCommodity.ts'
 
 // Endpoint não-documentado do Yahoo Finance — sem chave, mas instável/fora
 // dos termos de uso para automação (decisão explícita do usuário de usar

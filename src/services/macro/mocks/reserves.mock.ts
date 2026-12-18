@@ -1,4 +1,4 @@
-import type { DataPoint } from '../types'
+import type { DataPoint } from '../types.ts'
 
 export const RESERVES_MOCK_DATA: DataPoint<number>[] = [
   { date: '2025-12-31', value: 338 },

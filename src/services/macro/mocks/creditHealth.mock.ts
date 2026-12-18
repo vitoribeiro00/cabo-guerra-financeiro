@@ -1,4 +1,4 @@
-import type { CreditHealthPoint, DataPoint } from '../types'
+import type { CreditHealthPoint, DataPoint } from '../types.ts'
 
 export const CREDIT_HEALTH_MOCK_DATA: DataPoint<CreditHealthPoint>[] = [
   {

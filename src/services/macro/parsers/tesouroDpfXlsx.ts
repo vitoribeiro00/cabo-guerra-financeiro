@@ -1,4 +1,4 @@
-import type { DpfCompositionSlice, DpfIndexer } from '../types'
+import type { DpfCompositionSlice, DpfIndexer } from '../types.ts'
 
 type SheetRow = (string | number | null | undefined)[]
 

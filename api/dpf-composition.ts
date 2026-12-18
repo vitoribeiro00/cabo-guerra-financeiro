@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import * as XLSX from 'xlsx'
-import { extractDpfComposition, monthLabelToIso } from '../src/services/macro/parsers/tesouroDpfXlsx'
+import { extractDpfComposition, monthLabelToIso } from '../src/services/macro/parsers/tesouroDpfXlsx.ts'
 
 // Arquivo público do Tesouro Transparente — não tem API de dados estruturados
 // (o CKAN desse domínio não expõe `datastore_search`), só o XLSX para

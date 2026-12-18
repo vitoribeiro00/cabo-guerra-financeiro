@@ -1,5 +1,5 @@
-import { computeExportCoverage } from '../calculations'
-import type { CommodityBalancePoint, CommodityId } from '../types'
+import { computeExportCoverage } from '../calculations.ts'
+import type { CommodityBalancePoint, CommodityId } from '../types.ts'
 
 export interface CommodityBalanceSourceConfig {
   commodity: CommodityId

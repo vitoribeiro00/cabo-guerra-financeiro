@@ -3,9 +3,9 @@ import {
   buildCommodityBalancePoint,
   COMMODITY_BALANCE_SOURCES,
   type CommodityBalanceSourceResult,
-} from '../src/services/macro/parsers/commodityBalanceSources'
-import { sumComexStatExportsKg, type ComexStatResponse } from '../src/services/macro/parsers/comexStat'
-import { sumSidraTonnes, type SidraRow } from '../src/services/macro/parsers/ibgeSidra'
+} from '../src/services/macro/parsers/commodityBalanceSources.ts'
+import { sumComexStatExportsKg, type ComexStatResponse } from '../src/services/macro/parsers/comexStat.ts'
+import { sumSidraTonnes, type SidraRow } from '../src/services/macro/parsers/ibgeSidra.ts'
 
 const SIDRA_TABLE = 6588 // LSPA — Levantamento Sistemático da Produção Agrícola (IBGE), sem chave, CORS liberado
 const COMEX_STAT_URL = 'https://api-comexstat.mdic.gov.br/general'

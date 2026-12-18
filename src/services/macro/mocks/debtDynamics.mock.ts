@@ -1,4 +1,4 @@
-import type { DebtDynamicsPoint } from '../types'
+import type { DebtDynamicsPoint } from '../types.ts'
 
 export const DEBT_DYNAMICS_MOCK: DebtDynamicsPoint[] = [
   { periodLabel: '1º tri/2026', stockDPF_BRLbi: 7700, grossIssuance_BRLbi: 650, redemptions_BRLbi: 520, netIssuance_BRLbi: 130, appropriatedInterest_BRLbi: 210 },

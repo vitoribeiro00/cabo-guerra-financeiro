@@ -1,6 +1,6 @@
-import { computeSelicReal } from '../calculations'
-import type { AgentDriver, AgentForce, AgentId, TugOfWarState } from '../types'
-import { AGENT_DEFINITIONS, AGENT_SCALE_REFERENCES as REF } from './agentsConfig'
+import { computeSelicReal } from '../calculations.ts'
+import type { AgentDriver, AgentForce, AgentId, TugOfWarState } from '../types.ts'
+import { AGENT_DEFINITIONS, AGENT_SCALE_REFERENCES as REF } from './agentsConfig.ts'
 
 export interface TugOfWarInputs {
   selicMetaPct: number

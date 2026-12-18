@@ -1,4 +1,4 @@
-import { fetchJson } from '../httpClient'
+import { fetchJson } from '../httpClient.ts'
 
 const OLINDA_BASE = 'https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/odata'
 

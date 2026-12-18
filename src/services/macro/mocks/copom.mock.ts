@@ -1,4 +1,4 @@
-import type { CopomBias } from '../types'
+import type { CopomBias } from '../types.ts'
 
 export const COPOM_MOCK = {
   meetingDate: '2026-12-10',

@@ -1,4 +1,4 @@
-import type { CommodityId } from '../types'
+import type { CommodityId } from '../types.ts'
 
 export interface YahooChartResult {
   meta: { currency?: string; regularMarketPrice?: number }

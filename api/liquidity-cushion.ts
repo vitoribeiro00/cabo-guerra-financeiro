@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { unzipSync } from 'fflate'
 import * as XLSX from 'xlsx'
-import { extractLiquidityCushion } from '../src/services/macro/parsers/tesouroLiquidityAnnex'
+import { extractLiquidityCushion } from '../src/services/macro/parsers/tesouroLiquidityAnnex.ts'
 
 // Sem year/month na URL, o Tesouro Transparente redireciona (302) para a
 // publicação mais recente do RMD — não há API estruturada para a Reserva de

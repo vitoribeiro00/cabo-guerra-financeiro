@@ -1,4 +1,4 @@
-import type { SourceMeta } from './types'
+import type { SourceMeta } from './types.ts'
 
 type MetaInput<T> = Omit<T, 'source' | 'fetchedAt'>
 

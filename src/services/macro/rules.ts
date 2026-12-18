@@ -1,5 +1,5 @@
-import { computeEttjSlopeBps, computeNetIssuance } from './calculations'
-import type { EttjVertex } from './types'
+import { computeEttjSlopeBps, computeNetIssuance } from './calculations.ts'
+import type { EttjVertex } from './types.ts'
 
 export type AlertLevel = 'green' | 'amber' | 'red'
 
