@@ -8,10 +8,12 @@ interface TugOfWarCharactersProps {
 type Mood = 'happy' | 'sad' | 'neutral'
 
 const STAGE_WIDTH = 760
-const STAGE_HEIGHT = 210
-const ROPE_Y = 108
+const STAGE_HEIGHT = 232
+const ROPE_Y = 130
 const ROPE_X_MIN = 30
 const ROPE_X_MAX = 730
+const LEFT_ZONE = { min: 70, max: 330, bannerX: 200 }
+const RIGHT_ZONE = { min: 430, max: 690, bannerX: 560 }
 
 // Cores dos times espelham o gradiente Estímulo→Aperto do cabo de guerra
 // original (chart-1 azul / chart-8 vermelho), para ligar visualmente time e
@@ -46,6 +48,22 @@ function mouthPath(hx: number, hy: number, mood: Mood): string {
   return `M ${hx - 5} ${hy + 5} L ${hx + 5} ${hy + 5}`
 }
 
+const TEAM_BANNER: Record<Mood, { text: string; className: string }> = {
+  happy: { text: '🏆 GANHANDO', className: 'fill-status-good' },
+  sad: { text: 'PERDENDO', className: 'fill-status-critical' },
+  neutral: { text: 'EMPATE TÉCNICO', className: 'fill-status-warning' },
+}
+
+/** Rótulo explícito por time (não por boneco): a carinha já sugere quem está ganhando, mas nomear em texto remove qualquer ambiguidade. */
+function TeamBanner({ x, mood }: { x: number; mood: Mood }) {
+  const banner = TEAM_BANNER[mood]
+  return (
+    <text x={x} y={16} textAnchor="middle" className={`text-[15px] font-bold ${banner.className}`}>
+      {banner.text}
+    </text>
+  )
+}
+
 interface CharacterProps {
   agent: AgentForce
   x: number
@@ -59,17 +77,17 @@ function Character({ agent, x, mood }: CharacterProps) {
   const color = TEAM_COLOR[agent.direction]
 
   const headCx = x + awayDir * 16 * lean
-  const headCy = 34
-  const shoulder = { x: x + awayDir * 11 * lean, y: 50 }
-  const hip = { x: x + awayDir * 3 * lean, y: 92 }
-  const frontFoot = { x: x - awayDir * 16 * lean, y: 160 }
-  const backFoot = { x: x + awayDir * 22 * lean, y: 158 }
+  const headCy = 56
+  const shoulder = { x: x + awayDir * 11 * lean, y: 72 }
+  const hip = { x: x + awayDir * 3 * lean, y: 114 }
+  const frontFoot = { x: x - awayDir * 16 * lean, y: 182 }
+  const backFoot = { x: x + awayDir * 22 * lean, y: 180 }
   const handLeft = { x: x - 5, y: ROPE_Y }
   const handRight = { x: x + 5, y: ROPE_Y }
 
   return (
     <g>
-      <text x={x} y={16} textAnchor="middle" className="fill-ink-secondary text-[13px] font-medium">
+      <text x={x} y={38} textAnchor="middle" className="fill-ink-secondary text-[13px] font-medium">
         {agent.label}
       </text>
 
@@ -97,12 +115,19 @@ function Character({ agent, x, mood }: CharacterProps) {
 export function TugOfWarCharacters({ agents, netScore }: TugOfWarCharactersProps) {
   const leftAgents = agents.filter((a) => a.direction === -1)
   const rightAgents = agents.filter((a) => a.direction === 1)
-  const leftX = distribute(leftAgents.length, 70, 330)
-  const rightX = distribute(rightAgents.length, 430, 690)
+  const leftX = distribute(leftAgents.length, LEFT_ZONE.min, LEFT_ZONE.max)
+  const rightX = distribute(rightAgents.length, RIGHT_ZONE.min, RIGHT_ZONE.max)
   const knotCx = ROPE_X_MIN + (clampPct(netScore) / 100) * (ROPE_X_MAX - ROPE_X_MIN)
+  const leftMood = moodFor(-1, netScore)
+  const rightMood = moodFor(1, netScore)
 
   return (
-    <svg viewBox={`0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`} className="h-auto w-full" role="img" aria-label={`Cabo de guerra: ${agents.map((a) => `${a.label} ${moodFor(a.direction, netScore) === 'happy' ? 'ganhando' : moodFor(a.direction, netScore) === 'sad' ? 'perdendo' : 'empatando'}`).join(', ')}`}>
+    <svg
+      viewBox={`0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`}
+      className="h-auto w-full"
+      role="img"
+      aria-label={`Cabo de guerra: time Estímulo (${TEAM_BANNER[leftMood].text.replace('🏆 ', '').toLowerCase()}) vs. time Aperto (${TEAM_BANNER[rightMood].text.replace('🏆 ', '').toLowerCase()})`}
+    >
       <defs>
         {/* userSpaceOnUse: o padrão objectBoundingBox não pinta numa <line> horizontal, cuja bounding box tem altura zero. */}
         <linearGradient id="tugOfWarRope" gradientUnits="userSpaceOnUse" x1={ROPE_X_MIN} x2={ROPE_X_MAX} y1={ROPE_Y} y2={ROPE_Y}>
@@ -115,11 +140,14 @@ export function TugOfWarCharacters({ agents, netScore }: TugOfWarCharactersProps
       <line x1={ROPE_X_MIN} y1={ROPE_Y} x2={ROPE_X_MAX} y2={ROPE_Y} stroke="url(#tugOfWarRope)" strokeWidth={5} strokeLinecap="round" />
       <circle cx={knotCx} cy={ROPE_Y} r={11} className="fill-ink-primary stroke-surface" strokeWidth={4} />
 
+      <TeamBanner x={LEFT_ZONE.bannerX} mood={leftMood} />
+      <TeamBanner x={RIGHT_ZONE.bannerX} mood={rightMood} />
+
       {leftAgents.map((agent, i) => (
-        <Character key={agent.id} agent={agent} x={leftX[i]} mood={moodFor(agent.direction, netScore)} />
+        <Character key={agent.id} agent={agent} x={leftX[i]} mood={leftMood} />
       ))}
       {rightAgents.map((agent, i) => (
-        <Character key={agent.id} agent={agent} x={rightX[i]} mood={moodFor(agent.direction, netScore)} />
+        <Character key={agent.id} agent={agent} x={rightX[i]} mood={rightMood} />
       ))}
     </svg>
   )
