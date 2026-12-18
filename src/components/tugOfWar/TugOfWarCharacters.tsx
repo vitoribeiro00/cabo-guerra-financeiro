@@ -1,3 +1,4 @@
+import { useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { AgentForce } from '@/services/macro/types'
 
 interface TugOfWarCharactersProps {
@@ -6,6 +7,14 @@ interface TugOfWarCharactersProps {
 }
 
 type Mood = 'happy' | 'sad' | 'neutral'
+
+// Inclinação 3D leve (CSS perspective, sem libs): descanso levemente "de
+// cima" por padrão; segue o mouse dentro desses limites (graus).
+const REST_TILT_X = 10
+const MAX_TILT_X_DELTA = 6
+const MAX_TILT_Y = 10
+const prefersReducedMotion =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const STAGE_WIDTH = 760
 const STAGE_HEIGHT = 232
@@ -121,34 +130,62 @@ export function TugOfWarCharacters({ agents, netScore }: TugOfWarCharactersProps
   const leftMood = moodFor(-1, netScore)
   const rightMood = moodFor(1, netScore)
 
+  const [tilt, setTilt] = useState({ rx: prefersReducedMotion ? 0 : REST_TILT_X, ry: 0 })
+  const [isFollowing, setIsFollowing] = useState(false)
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (prefersReducedMotion || event.pointerType !== 'mouse') return
+    const rect = event.currentTarget.getBoundingClientRect()
+    const px = (event.clientX - rect.left) / rect.width
+    const py = (event.clientY - rect.top) / rect.height
+    setIsFollowing(true)
+    setTilt({ ry: (px - 0.5) * 2 * MAX_TILT_Y, rx: REST_TILT_X - (py - 0.5) * 2 * MAX_TILT_X_DELTA })
+  }
+
+  function handlePointerLeave() {
+    setIsFollowing(false)
+    setTilt({ rx: prefersReducedMotion ? 0 : REST_TILT_X, ry: 0 })
+  }
+
   return (
-    <svg
-      viewBox={`0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`}
-      className="h-auto w-full"
-      role="img"
-      aria-label={`Cabo de guerra: time Estímulo (${TEAM_BANNER[leftMood].text.replace('🏆 ', '').toLowerCase()}) vs. time Aperto (${TEAM_BANNER[rightMood].text.replace('🏆 ', '').toLowerCase()})`}
-    >
-      <defs>
-        {/* userSpaceOnUse: o padrão objectBoundingBox não pinta numa <line> horizontal, cuja bounding box tem altura zero. */}
-        <linearGradient id="tugOfWarRope" gradientUnits="userSpaceOnUse" x1={ROPE_X_MIN} x2={ROPE_X_MAX} y1={ROPE_Y} y2={ROPE_Y}>
-          <stop offset="0%" stopColor="#3987e5" stopOpacity={0.7} />
-          <stop offset="50%" stopColor="#2c2c2a" stopOpacity={1} />
-          <stop offset="100%" stopColor="#e66767" stopOpacity={0.7} />
-        </linearGradient>
-      </defs>
+    <div className="[perspective:1100px]" onPointerMove={handlePointerMove} onPointerLeave={handlePointerLeave}>
+      <div
+        className="[transform-style:preserve-3d]"
+        style={{
+          transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+          transition: `transform ${isFollowing ? 60 : 400}ms ${isFollowing ? 'linear' : 'ease-out'}`,
+          boxShadow: `${-tilt.ry * 1.4}px ${14 + (tilt.rx - REST_TILT_X) * 1.2}px 28px rgba(0,0,0,0.45)`,
+        }}
+      >
+        <svg
+          viewBox={`0 0 ${STAGE_WIDTH} ${STAGE_HEIGHT}`}
+          className="h-auto w-full"
+          role="img"
+          aria-label={`Cabo de guerra: time Estímulo (${TEAM_BANNER[leftMood].text.replace('🏆 ', '').toLowerCase()}) vs. time Aperto (${TEAM_BANNER[rightMood].text.replace('🏆 ', '').toLowerCase()})`}
+        >
+          <defs>
+            {/* userSpaceOnUse: o padrão objectBoundingBox não pinta numa <line> horizontal, cuja bounding box tem altura zero. */}
+            <linearGradient id="tugOfWarRope" gradientUnits="userSpaceOnUse" x1={ROPE_X_MIN} x2={ROPE_X_MAX} y1={ROPE_Y} y2={ROPE_Y}>
+              <stop offset="0%" stopColor="#3987e5" stopOpacity={0.7} />
+              <stop offset="50%" stopColor="#2c2c2a" stopOpacity={1} />
+              <stop offset="100%" stopColor="#e66767" stopOpacity={0.7} />
+            </linearGradient>
+          </defs>
 
-      <line x1={ROPE_X_MIN} y1={ROPE_Y} x2={ROPE_X_MAX} y2={ROPE_Y} stroke="url(#tugOfWarRope)" strokeWidth={5} strokeLinecap="round" />
-      <circle cx={knotCx} cy={ROPE_Y} r={11} className="fill-ink-primary stroke-surface" strokeWidth={4} />
+          <line x1={ROPE_X_MIN} y1={ROPE_Y} x2={ROPE_X_MAX} y2={ROPE_Y} stroke="url(#tugOfWarRope)" strokeWidth={5} strokeLinecap="round" />
+          <circle cx={knotCx} cy={ROPE_Y} r={11} className="fill-ink-primary stroke-surface" strokeWidth={4} />
 
-      <TeamBanner x={LEFT_ZONE.bannerX} mood={leftMood} />
-      <TeamBanner x={RIGHT_ZONE.bannerX} mood={rightMood} />
+          <TeamBanner x={LEFT_ZONE.bannerX} mood={leftMood} />
+          <TeamBanner x={RIGHT_ZONE.bannerX} mood={rightMood} />
 
-      {leftAgents.map((agent, i) => (
-        <Character key={agent.id} agent={agent} x={leftX[i]} mood={leftMood} />
-      ))}
-      {rightAgents.map((agent, i) => (
-        <Character key={agent.id} agent={agent} x={rightX[i]} mood={rightMood} />
-      ))}
-    </svg>
+          {leftAgents.map((agent, i) => (
+            <Character key={agent.id} agent={agent} x={leftX[i]} mood={leftMood} />
+          ))}
+          {rightAgents.map((agent, i) => (
+            <Character key={agent.id} agent={agent} x={rightX[i]} mood={rightMood} />
+          ))}
+        </svg>
+      </div>
+    </div>
   )
 }
