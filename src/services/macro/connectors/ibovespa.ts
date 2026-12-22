@@ -1,4 +1,4 @@
-import { fetchJson } from '../httpClient.ts'
+import { cachedFetchJson } from '../httpCache.ts'
 
 interface BrapiQuoteResult {
   symbol: string
@@ -22,7 +22,7 @@ export interface IbovespaQuote {
  */
 export async function fetchIbovespaQuote(signal?: AbortSignal): Promise<IbovespaQuote> {
   const url = 'https://brapi.dev/api/quote/%5EBVSP'
-  const response = await fetchJson<BrapiQuoteResponse>(url, { signal })
+  const response = await cachedFetchJson<BrapiQuoteResponse>(url, { signal })
   const result = response.results[0]
   if (!result) throw new Error('brapi.dev não retornou cotação para o Ibovespa.')
   return { price: result.regularMarketPrice, changeDayPct: result.regularMarketChangePercent }

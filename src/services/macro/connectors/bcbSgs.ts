@@ -1,4 +1,5 @@
-import { fetchJson, HttpError } from '../httpClient.ts'
+import { cachedFetchJson } from '../httpCache.ts'
+import { HttpError } from '../httpClient.ts'
 import type { DataPoint } from '../types.ts'
 
 interface BcbSgsRawPoint {
@@ -52,7 +53,7 @@ export async function fetchBcbSgsSeries(
 ): Promise<DataPoint<number>[]> {
   const cappedLastN = Math.min(lastN, 99)
   const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${code}/dados/ultimos/${cappedLastN}?formato=json`
-  const raw = await fetchJson<BcbSgsRawPoint[]>(url, { signal })
+  const raw = await cachedFetchJson<BcbSgsRawPoint[]>(url, { signal })
   return normalizeBcbSgsRaw(raw)
 }
 
@@ -86,7 +87,7 @@ export async function fetchBcbSgsSeriesRange(
   signal?: AbortSignal,
 ): Promise<DataPoint<number>[]> {
   try {
-    const raw = await fetchJson<BcbSgsRawPoint[]>(rangeUrl(code, startIso, endIso), { signal })
+    const raw = await cachedFetchJson<BcbSgsRawPoint[]>(rangeUrl(code, startIso, endIso), { signal })
     return normalizeBcbSgsRaw(raw)
   } catch (error) {
     // O CDN do BCB responde 304 com corpo vazio para uma URL de intervalo
@@ -95,7 +96,7 @@ export async function fetchBcbSgsSeriesRange(
     // intervalo diferente destrava: um cache-buster em parâmetro ignorado
     // pela API não resolve. Um dia a mais no início não muda a série.
     if (!(error instanceof HttpError) || error.status !== 304) throw error
-    const raw = await fetchJson<BcbSgsRawPoint[]>(rangeUrl(code, previousDay(startIso), endIso), { signal })
+    const raw = await cachedFetchJson<BcbSgsRawPoint[]>(rangeUrl(code, previousDay(startIso), endIso), { signal })
     return normalizeBcbSgsRaw(raw)
   }
 }

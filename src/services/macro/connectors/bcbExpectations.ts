@@ -1,4 +1,4 @@
-import { fetchJson } from '../httpClient.ts'
+import { cachedFetchJson } from '../httpCache.ts'
 
 const OLINDA_BASE = 'https://olinda.bcb.gov.br/olinda/servico/Expectativas/versao/v1/odata'
 
@@ -35,7 +35,7 @@ export async function fetchFocusAnnualMedian(
   signal?: AbortSignal,
 ): Promise<number | null> {
   const url = buildExpectativasAnuaisUrl(indicador, referenceYear)
-  const response = await fetchJson<OlindaResponse<OlindaExpectativaAnual>>(url, { signal })
+  const response = await cachedFetchJson<OlindaResponse<OlindaExpectativaAnual>>(url, { signal })
   const entry = response.value[0]
   return entry ? entry.Mediana : null
 }

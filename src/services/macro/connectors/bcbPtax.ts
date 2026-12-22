@@ -1,4 +1,4 @@
-import { fetchJson } from '../httpClient.ts'
+import { cachedFetchJson } from '../httpCache.ts'
 import type { DataPoint } from '../types.ts'
 
 const PTAX_BASE = 'https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata'
@@ -46,7 +46,7 @@ export async function fetchPtaxClosingSeries(
   ].join('&')
   const url = `${PTAX_BASE}/CotacaoMoedaPeriodo(moeda=@moeda,dataInicial=@dataInicial,dataFinalCotacao=@dataFinalCotacao)?${params}&$format=json`
 
-  const response = await fetchJson<PtaxResponse>(url, { signal })
+  const response = await cachedFetchJson<PtaxResponse>(url, { signal })
   const byDate = new Map<string, number>()
   for (const boletim of response.value) {
     if (!isClosingBulletin(boletim.tipoBoletim)) continue

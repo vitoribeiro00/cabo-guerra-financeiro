@@ -1,4 +1,4 @@
-import { fetchJson } from '../httpClient.ts'
+import { cachedFetchJson } from '../httpCache.ts'
 import type { CopomMeeting } from '../parsers/bcbAtasCopom.ts'
 import type { CommodityBalancePoint, DpfCompositionSlice, EttjVertex } from '../types.ts'
 
@@ -8,7 +8,7 @@ export interface EttjApiResponse {
 }
 
 export function fetchEttjFromApi(signal?: AbortSignal): Promise<EttjApiResponse> {
-  return fetchJson<EttjApiResponse>('/api/ettj', { signal, timeoutMs: 10000 })
+  return cachedFetchJson<EttjApiResponse>('/api/ettj', { signal, timeoutMs: 10000 })
 }
 
 export interface CommodityPriceApiItem {
@@ -23,7 +23,7 @@ export interface CommodityPricesApiResponse {
 }
 
 export function fetchCommodityPricesFromApi(signal?: AbortSignal): Promise<CommodityPricesApiResponse> {
-  return fetchJson<CommodityPricesApiResponse>('/api/commodity-prices', { signal, timeoutMs: 10000 })
+  return cachedFetchJson<CommodityPricesApiResponse>('/api/commodity-prices', { signal, timeoutMs: 10000 })
 }
 
 export interface CommodityBalanceApiResponse {
@@ -33,7 +33,7 @@ export interface CommodityBalanceApiResponse {
 }
 
 export function fetchCommodityBalanceFromApi(signal?: AbortSignal): Promise<CommodityBalanceApiResponse> {
-  return fetchJson<CommodityBalanceApiResponse>('/api/commodity-balance', { signal, timeoutMs: 15000 })
+  return cachedFetchJson<CommodityBalanceApiResponse>('/api/commodity-balance', { signal, timeoutMs: 15000 })
 }
 
 export interface DpfCompositionApiResponse {
@@ -43,7 +43,7 @@ export interface DpfCompositionApiResponse {
 }
 
 export function fetchDpfCompositionFromApi(signal?: AbortSignal): Promise<DpfCompositionApiResponse> {
-  return fetchJson<DpfCompositionApiResponse>('/api/dpf-composition', { signal, timeoutMs: 15000 })
+  return cachedFetchJson<DpfCompositionApiResponse>('/api/dpf-composition', { signal, timeoutMs: 15000 })
 }
 
 export interface LiquidityCushionApiResponse {
@@ -53,7 +53,7 @@ export interface LiquidityCushionApiResponse {
 }
 
 export function fetchLiquidityCushionFromApi(signal?: AbortSignal): Promise<LiquidityCushionApiResponse> {
-  return fetchJson<LiquidityCushionApiResponse>('/api/liquidity-cushion', { signal, timeoutMs: 15000 })
+  return cachedFetchJson<LiquidityCushionApiResponse>('/api/liquidity-cushion', { signal, timeoutMs: 15000 })
 }
 
 export interface CopomMeetingsApiResponse {
@@ -61,5 +61,5 @@ export interface CopomMeetingsApiResponse {
 }
 
 export function fetchCopomMeetingsFromApi(signal?: AbortSignal): Promise<CopomMeetingsApiResponse> {
-  return fetchJson<CopomMeetingsApiResponse>('/api/copom-meetings', { signal, timeoutMs: 10000 })
+  return cachedFetchJson<CopomMeetingsApiResponse>('/api/copom-meetings', { signal, timeoutMs: 10000 })
 }
