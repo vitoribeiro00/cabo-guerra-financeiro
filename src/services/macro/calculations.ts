@@ -83,6 +83,20 @@ export function findLastRateChange(series: DataPoint<number>[]): RateChange | nu
   return null
 }
 
+/**
+ * Último valor de uma série (ordem cronológica ascendente) com data até
+ * `date`, inclusive — o valor que estava valendo naquele momento. `null`
+ * quando a série começa depois da data pedida.
+ */
+export function valueAsOf(series: DataPoint<number>[], date: string): number | null {
+  let latest: number | null = null
+  for (const point of series) {
+    if (point.date > date) break
+    latest = point.value
+  }
+  return latest
+}
+
 export interface MeetingOutcome {
   meetingDate: string
   rateBefore: number

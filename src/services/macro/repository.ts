@@ -81,7 +81,10 @@ export async function getSelicMetaSeries(signal?: AbortSignal): Promise<SelicSer
 export async function getIpcaMensalSeries(signal?: AbortSignal): Promise<IpcaMensalSeries> {
   return liveOrFallback(
     async () => {
-      const data = await bcbSgs.fetchIpcaMensalSeries(13, signal)
+      // 25 meses, não 13: o IPCA 12m só existe a partir do 12º ponto, então
+      // 13 pontos mensais rendiam apenas 2 valores de 12m — insuficiente
+      // para a série histórica do placar (ver `netHistory` em useTugOfWar).
+      const data = await bcbSgs.fetchBcbSgsRecentMonths(bcbSgs.BCB_SGS_CODES.ipcaMensal, 25, signal)
       if (data.length === 0) throw new Error('série vazia')
       return withLiveMeta<IpcaMensalSeries>({
         data,
@@ -469,11 +472,15 @@ export async function getCreditHealthSeries(signal?: AbortSignal): Promise<Credi
     async () => {
       // SGS 20539 (saldo de crédito total) publica em R$ milhão — convertido para R$ bi.
       // As demais (inadimplência, taxa média, spread) já vêm em %.
+      // 13 meses: nenhuma tela mostra a série inteira (todas usam só
+      // `latest`), mas ela é a âncora mensal da história do placar — com 6
+      // pontos o sparkline cobria meio ano. É um N maior na mesma
+      // requisição, não uma requisição a mais.
       const [balance, defaultRate, avgRate, spread] = await Promise.all([
-        bcbSgs.fetchSaldoCreditoTotalSeries(6, signal).then((d) => divideValues(d, 1000)),
-        bcbSgs.fetchInadimplenciaTotalSeries(6, signal),
-        bcbSgs.fetchTaxaMediaCreditoTotalSeries(6, signal),
-        bcbSgs.fetchSpreadBancarioTotalSeries(6, signal),
+        bcbSgs.fetchBcbSgsRecentMonths(bcbSgs.BCB_SGS_CODES.saldoCreditoTotal, 13, signal).then((d) => divideValues(d, 1000)),
+        bcbSgs.fetchBcbSgsRecentMonths(bcbSgs.BCB_SGS_CODES.inadimplenciaTotal, 13, signal),
+        bcbSgs.fetchBcbSgsRecentMonths(bcbSgs.BCB_SGS_CODES.taxaMediaCreditoTotal, 13, signal),
+        bcbSgs.fetchBcbSgsRecentMonths(bcbSgs.BCB_SGS_CODES.spreadBancarioTotal, 13, signal),
       ])
       if ([balance, defaultRate, avgRate, spread].some((series) => series.length === 0)) throw new Error('série vazia')
       const length = Math.min(balance.length, defaultRate.length, avgRate.length, spread.length)

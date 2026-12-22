@@ -1,4 +1,4 @@
-import { fetchJson } from '../httpClient.ts'
+import { fetchJson, HttpError } from '../httpClient.ts'
 import type { DataPoint } from '../types.ts'
 
 interface BcbSgsRawPoint {
@@ -63,20 +63,41 @@ export async function fetchBcbSgsSeries(
  * diárias quando se precisa de ~1 ano de histórico (ex.: variação anual do
  * câmbio).
  */
+function rangeUrl(code: number, startIso: string, endIso: string): string {
+  const params = new URLSearchParams({
+    dataInicial: formatBcbDate(startIso),
+    dataFinal: formatBcbDate(endIso),
+    formato: 'json',
+  })
+  return `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${code}/dados?${params.toString()}`
+}
+
+/** "2026-10-22" -> "2026-10-21" */
+function previousDay(isoDate: string): string {
+  const date = new Date(`${isoDate}T12:00:00Z`)
+  date.setUTCDate(date.getUTCDate() - 1)
+  return date.toISOString().slice(0, 10)
+}
+
 export async function fetchBcbSgsSeriesRange(
   code: number,
   startIso: string,
   endIso: string,
   signal?: AbortSignal,
 ): Promise<DataPoint<number>[]> {
-  const params = new URLSearchParams({
-    dataInicial: formatBcbDate(startIso),
-    dataFinal: formatBcbDate(endIso),
-    formato: 'json',
-  })
-  const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${code}/dados?${params.toString()}`
-  const raw = await fetchJson<BcbSgsRawPoint[]>(url, { signal })
-  return normalizeBcbSgsRaw(raw)
+  try {
+    const raw = await fetchJson<BcbSgsRawPoint[]>(rangeUrl(code, startIso, endIso), { signal })
+    return normalizeBcbSgsRaw(raw)
+  } catch (error) {
+    // O CDN do BCB responde 304 com corpo vazio para uma URL de intervalo
+    // já pedida nos últimos ~15 min, mesmo sem requisição condicional — não
+    // há corpo para usar e `fetchJson` (certo) trata como erro. Só um
+    // intervalo diferente destrava: um cache-buster em parâmetro ignorado
+    // pela API não resolve. Um dia a mais no início não muda a série.
+    if (!(error instanceof HttpError) || error.status !== 304) throw error
+    const raw = await fetchJson<BcbSgsRawPoint[]>(rangeUrl(code, previousDay(startIso), endIso), { signal })
+    return normalizeBcbSgsRaw(raw)
+  }
 }
 
 // Códigos SGS — os marcados "(verificar)" têm confiança menor; qualquer
@@ -126,9 +147,25 @@ export function fetchSelicMetaRecent(signal?: AbortSignal) {
   return fetchBcbSgsSeriesRange(BCB_SGS_CODES.selicMeta, toIso(start), toIso(end), signal)
 }
 
-export function fetchIpcaMensalSeries(lastN: number, signal?: AbortSignal) {
-  return fetchBcbSgsSeries(BCB_SGS_CODES.ipcaMensal, lastN, signal)
+/**
+ * Últimos `months` meses de uma série mensal, via endpoint por intervalo.
+ *
+ * O endpoint "ultimos/{n}" parecia aceitar até 99 (o limite que
+ * `fetchBcbSgsSeries` aplica), mas na prática várias séries mensais — IPCA
+ * (433), crédito (20539/20714/20783/21082) — respondem HTTP 400 acima de
+ * 20, o mesmo teto já documentado para a meta Selic. Pelo intervalo não há
+ * esse limite, e continua sendo uma requisição só.
+ */
+export function fetchBcbSgsRecentMonths(code: number, months: number, signal?: AbortSignal) {
+  const end = new Date()
+  const start = new Date(end)
+  // +1 mês de folga: a série é carimbada no dia 1º e o mês corrente costuma
+  // não ter sido publicado ainda.
+  start.setMonth(start.getMonth() - (months + 1))
+  const toIso = (d: Date) => d.toISOString().slice(0, 10)
+  return fetchBcbSgsSeriesRange(code, toIso(start), toIso(end), signal)
 }
+
 
 export function fetchPtaxVendaSeries(lastN: number, signal?: AbortSignal) {
   return fetchBcbSgsSeries(BCB_SGS_CODES.ptaxVenda, lastN, signal)
@@ -163,21 +200,9 @@ export function fetchM4Series(lastN: number, signal?: AbortSignal) {
   return fetchBcbSgsSeries(BCB_SGS_CODES.m4, lastN, signal)
 }
 
-export function fetchSaldoCreditoTotalSeries(lastN: number, signal?: AbortSignal) {
-  return fetchBcbSgsSeries(BCB_SGS_CODES.saldoCreditoTotal, lastN, signal)
-}
 
-export function fetchInadimplenciaTotalSeries(lastN: number, signal?: AbortSignal) {
-  return fetchBcbSgsSeries(BCB_SGS_CODES.inadimplenciaTotal, lastN, signal)
-}
 
-export function fetchSpreadBancarioTotalSeries(lastN: number, signal?: AbortSignal) {
-  return fetchBcbSgsSeries(BCB_SGS_CODES.spreadBancarioTotal, lastN, signal)
-}
 
-export function fetchTaxaMediaCreditoTotalSeries(lastN: number, signal?: AbortSignal) {
-  return fetchBcbSgsSeries(BCB_SGS_CODES.taxaMediaCreditoTotal, lastN, signal)
-}
 
 export function fetchResultadoPrimarioGovCentralSeries(lastN: number, signal?: AbortSignal) {
   return fetchBcbSgsSeries(BCB_SGS_CODES.resultadoPrimarioGovCentral, lastN, signal)

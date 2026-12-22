@@ -7,6 +7,7 @@ import {
   computeSelicReal,
   findLastRateChange,
   resolveMeetingOutcome,
+  valueAsOf,
 } from '@/services/macro/calculations'
 
 describe('computeExportCoverage', () => {
@@ -115,6 +116,25 @@ describe('resolveMeetingOutcome', () => {
   it('retorna null quando a série não cobre os dois lados da reunião', () => {
     expect(resolveMeetingOutcome(series, '2026-12-10')).toBeNull()
     expect(resolveMeetingOutcome(series, '2026-09-01')).toBeNull()
+  })
+})
+
+describe('valueAsOf', () => {
+  const series = [
+    { date: '2026-09-17', value: 13.75 },
+    { date: '2026-10-01', value: 13.75 },
+    { date: '2026-11-03', value: 13.5 },
+  ]
+
+  it('devolve o valor que estava valendo na data, não o mais próximo', () => {
+    expect(valueAsOf(series, '2026-10-31')).toBe(13.75)
+    expect(valueAsOf(series, '2026-11-03')).toBe(13.5)
+    expect(valueAsOf(series, '2027-01-01')).toBe(13.5)
+  })
+
+  it('devolve null quando a série começa depois da data pedida', () => {
+    expect(valueAsOf(series, '2026-01-01')).toBeNull()
+    expect(valueAsOf([], '2026-10-01')).toBeNull()
   })
 })
 

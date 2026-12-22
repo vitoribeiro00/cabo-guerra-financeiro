@@ -194,6 +194,14 @@ export function computeNetScore(agents: AgentForce[]): number {
   return ((tightening - stimulus) / total) * 100
 }
 
+/**
+ * Placar de um único conjunto de inputs, sem montar o estado completo —
+ * usado para reconstruir a série histórica do placar mês a mês.
+ */
+export function computeNetScoreFor(inputs: TugOfWarInputs): number {
+  return computeNetScore(AGENT_DEFINITIONS.map((definition) => computeAgentForce(definition.id, inputs)))
+}
+
 export function computeTugOfWarState(inputs: TugOfWarInputs, asOf: string): TugOfWarState {
   const agents = AGENT_DEFINITIONS.map((definition) => computeAgentForce(definition.id, inputs))
   const netScore = computeNetScore(agents)
