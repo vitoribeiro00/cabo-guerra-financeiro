@@ -60,9 +60,15 @@ export type CopomBias = 'aperto' | 'neutro' | 'afrouxamento'
 
 export interface CopomDecision extends SourceMeta {
   meetingDate: string
+  /** Título da reunião como publicado pelo BCB ("283ª Reunião - 8-9 dezembro, 2026"). */
+  meetingLabel?: string
+  /** Página da ata no site do BCB, quando a reunião veio do calendário ao vivo. */
+  minutesUrl?: string
   rateBefore: number
   rateAfter: number
   changeBps: number
+  /** Quando a última reunião foi de manutenção, a data da última mudança efetiva da meta. */
+  unchangedSinceDate?: string
   vote: string
   biasSignal: CopomBias
   riskBalance: string

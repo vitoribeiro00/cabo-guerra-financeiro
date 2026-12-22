@@ -1,4 +1,5 @@
-import { computeIpca12m, computeSelicReal, findLastRateChange } from './calculations.ts'
+import { computeIpca12m, computeSelicReal, findLastRateChange, resolveMeetingOutcome } from './calculations.ts'
+import * as bcbCopomCalendar from './connectors/bcbCopomCalendar.ts'
 import * as bcbExpectations from './connectors/bcbExpectations.ts'
 import * as bcbPtax from './connectors/bcbPtax.ts'
 import * as bcbSgs from './connectors/bcbSgs.ts'
@@ -176,7 +177,7 @@ function buildCopomRiskBalance(biasSignal: CopomDecision['biasSignal']): string 
   return 'Simétrico, sem viés definido para a próxima reunião'
 }
 
-function buildCopomSummary(before: number, after: number): string {
+function buildCopomSummary(before: number, after: number, unchangedSinceDate?: string): string {
   const beforeLabel = before.toFixed(2).replace('.', ',')
   const afterLabel = after.toFixed(2).replace('.', ',')
   if (after < before) {
@@ -185,43 +186,126 @@ function buildCopomSummary(before: number, after: number): string {
   if (after > before) {
     return `O Copom elevou a meta Selic de ${beforeLabel}% para ${afterLabel}% a.a., reforçando o aperto monetário em curso.`
   }
-  return `O Copom manteve a meta Selic em ${afterLabel}% a.a., interrompendo o movimento anterior para avaliar o cenário.`
+  if (unchangedSinceDate) {
+    const since = formatBrDate(unchangedSinceDate)
+    return `O Copom manteve a meta Selic em ${afterLabel}% a.a., nível vigente desde a decisão de ${since}.`
+  }
+  return `O Copom manteve a meta Selic em ${afterLabel}% a.a., sem alterar o patamar da decisão anterior.`
 }
 
+/** "2026-12-09" -> "09/12/2026" (formatters.ts é da camada de UI; aqui só o resumo precisa disso). */
+function formatBrDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split('-')
+  return `${day}/${month}/${year}`
+}
+
+function biasFromRates(before: number, after: number): CopomDecision['biasSignal'] {
+  if (after < before) return 'afrouxamento'
+  if (after > before) return 'aperto'
+  return 'neutro'
+}
+
+const COPOM_LIVE_VOTE = 'Decisão colegiada (votação detalhada não disponível via API pública)'
+
 /**
- * O resumo/ata do Copom não tem API pública estruturada — mas a própria
- * mudança de taxa já está refletida na série (ao vivo) da meta Selic. Deriva
- * data/taxas/sinal dali e gera um resumo coerente com os números reais, em
- * vez de arriscar um resumo mockado citando uma taxa desatualizada. O
- * balanço de riscos e os vetores citados continuam sendo texto demonstrativo
- * (sem fonte estruturada), o que fica explícito no `sourceLabel`.
+ * A última decisão do Copom é a última *reunião*, não a última mudança de
+ * taxa: uma reunião de manutenção não altera a série 432 e, derivada só
+ * dali, apareceria como a decisão de meses atrás. Por isso o calendário vem
+ * das atas publicadas (`bcbCopomCalendar`) e a série 432 entra só para
+ * dizer o que aconteceu com a meta naquela data.
+ *
+ * Se o calendário falhar (rede/shape), cai no caminho antigo — a última
+ * mudança de taxa — que continua sendo um fato correto, só menos completo.
+ * Votação, balanço de riscos e vetores citados seguem como texto
+ * demonstrativo: a ata só existe em PDF, sem API estruturada.
  */
 export async function getCopomDecision(signal?: AbortSignal): Promise<CopomDecision> {
   const selic = await getSelicMetaSeries(signal)
-  const change = findLastRateChange(selic.data)
   const mock = await fallbackOnly.getCopomDecisionFallback()
-  if (!change) return mock
+  const lastChange = findLastRateChange(selic.data)
 
-  const changeBps = Math.round((change.after - change.before) * 100)
-  const biasSignal = change.after < change.before ? 'afrouxamento' : change.after > change.before ? 'aperto' : 'neutro'
+  const liveSourceLabel = (extra: string) =>
+    `${extra} — balanço de riscos, votação e vetores citados são texto demonstrativo (a ata do Copom só existe em PDF, sem API estruturada)`
+
+  const meetings = await liveOrFallback(
+    () => bcbCopomCalendar.fetchRecentCopomMeetings(8, signal),
+    () => [] as bcbCopomCalendar.CopomMeeting[],
+  )
+  const lastMeeting = meetings[0]
+  // A ata sai ~1 semana depois da decisão: se a meta já mudou depois da
+  // última ata publicada, houve uma reunião mais nova que o calendário
+  // ainda não conhece — nesse caso a própria mudança é a melhor evidência.
+  const changeAfterLastMeeting = Boolean(lastChange && lastMeeting && lastChange.date > lastMeeting.date)
+  const outcome = lastMeeting && !changeAfterLastMeeting ? resolveMeetingOutcome(selic.data, lastMeeting.date) : null
+
+  if (lastMeeting && outcome && selic.source === 'live') {
+    const changeBps = Math.round((outcome.rateAfter - outcome.rateBefore) * 100)
+    const biasSignal = biasFromRates(outcome.rateBefore, outcome.rateAfter)
+    // Só faz sentido falar em "mantida desde" se a mudança for anterior a
+    // esta reunião — se a própria reunião mudou a taxa, o campo fica vazio.
+    const unchangedSinceDate =
+      changeBps === 0 && lastChange && lastChange.date <= lastMeeting.date ? lastChange.date : undefined
+
+    return {
+      ...mock,
+      meetingDate: lastMeeting.date,
+      meetingLabel: lastMeeting.title || undefined,
+      minutesUrl: lastMeeting.minutesUrl ?? undefined,
+      rateBefore: outcome.rateBefore,
+      rateAfter: outcome.rateAfter,
+      changeBps,
+      unchangedSinceDate,
+      biasSignal,
+      vote: COPOM_LIVE_VOTE,
+      riskBalance: buildCopomRiskBalance(biasSignal),
+      summary: buildCopomSummary(outcome.rateBefore, outcome.rateAfter, unchangedSinceDate),
+      // Sem fonte pública para o calendário futuro: a data demonstrativa só
+      // aparece enquanto ainda estiver no futuro, em vez de exibir uma
+      // reunião que já passou.
+      nextMeetingDate: pickFutureMeetingDate(mock.nextMeetingDate),
+      asOf: lastMeeting.date,
+      source: 'live',
+      sourceLabel: liveSourceLabel(
+        `Reunião via atas do Copom (bcb.gov.br); taxas via BCB SGS ${bcbSgs.BCB_SGS_CODES.selicMeta}`,
+      ),
+    }
+  }
+
+  if (!lastChange) return mock
+
+  const changeBps = Math.round((lastChange.after - lastChange.before) * 100)
+  const biasSignal = biasFromRates(lastChange.before, lastChange.after)
 
   return {
     ...mock,
-    meetingDate: change.date,
-    rateBefore: change.before,
-    rateAfter: change.after,
+    meetingDate: lastChange.date,
+    meetingLabel: undefined,
+    minutesUrl: undefined,
+    rateBefore: lastChange.before,
+    rateAfter: lastChange.after,
     changeBps,
+    unchangedSinceDate: undefined,
     biasSignal,
-    vote: 'Decisão colegiada (votação detalhada não disponível via API pública)',
+    vote: COPOM_LIVE_VOTE,
     riskBalance: buildCopomRiskBalance(biasSignal),
-    summary: buildCopomSummary(change.before, change.after),
-    asOf: change.date,
+    summary: buildCopomSummary(lastChange.before, lastChange.after),
+    nextMeetingDate: pickFutureMeetingDate(mock.nextMeetingDate),
+    asOf: lastChange.date,
     source: selic.source,
     sourceLabel:
       selic.source === 'live'
-        ? `Data e taxas via BCB SGS ${bcbSgs.BCB_SGS_CODES.selicMeta} — balanço de riscos e vetores citados são texto demonstrativo (sem API estruturada para a ata)`
+        ? liveSourceLabel(
+            `Última mudança da meta via BCB SGS ${bcbSgs.BCB_SGS_CODES.selicMeta} (${
+              changeAfterLastMeeting ? 'ata da reunião ainda não publicada' : 'calendário de reuniões indisponível'
+            })`,
+          )
         : mock.sourceLabel,
   }
+}
+
+function pickFutureMeetingDate(candidate?: string): string | undefined {
+  if (!candidate) return undefined
+  return candidate > new Date().toISOString().slice(0, 10) ? candidate : undefined
 }
 
 // Meta de resultado primário do arcabouço fiscal vigente — referência de

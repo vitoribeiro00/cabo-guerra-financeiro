@@ -83,6 +83,33 @@ export function findLastRateChange(series: DataPoint<number>[]): RateChange | nu
   return null
 }
 
+export interface MeetingOutcome {
+  meetingDate: string
+  rateBefore: number
+  rateAfter: number
+}
+
+/**
+ * Taxa vigente antes e depois de uma reunião específica. A decisão do Copom
+ * vale a partir do dia seguinte ao último dia da reunião, então "antes" é o
+ * último ponto até a data da reunião (inclusive) e "depois" é o primeiro
+ * ponto posterior a ela. Quando os dois são iguais, a reunião foi de
+ * manutenção — caso que `findLastRateChange` não consegue enxergar, por
+ * procurar mudança de valor e não reunião.
+ *
+ * `null` quando a série ainda não cobre os dois lados da reunião (janela
+ * curta demais, ou decisão recente ainda não refletida na série).
+ */
+export function resolveMeetingOutcome(series: DataPoint<number>[], meetingDate: string): MeetingOutcome | null {
+  let before: DataPoint<number> | null = null
+  for (const point of series) {
+    if (point.date <= meetingDate) before = point
+    else if (before) return { meetingDate, rateBefore: before.value, rateAfter: point.value }
+    else return null
+  }
+  return null
+}
+
 export function computeEttjSlopeBps(vertices: EttjVertex[]): number {
   if (vertices.length < 2) return 0
   const sorted = [...vertices].sort((a, b) => a.vertexMonths - b.vertexMonths)

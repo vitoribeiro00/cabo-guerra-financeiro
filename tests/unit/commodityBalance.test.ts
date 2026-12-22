@@ -6,6 +6,7 @@ import {
   computeMonthsCovered,
   computeSelicReal,
   findLastRateChange,
+  resolveMeetingOutcome,
 } from '@/services/macro/calculations'
 
 describe('computeExportCoverage', () => {
@@ -79,6 +80,41 @@ describe('findLastRateChange', () => {
         { date: '2026-12-01', value: 13.75 },
       ]),
     ).toBeNull()
+  })
+})
+
+describe('resolveMeetingOutcome', () => {
+  // Série diária da meta Selic em torno de duas reuniões: a de 16/09 cortou
+  // (vigente a partir de 17/09) e a de 09/12 manteve.
+  const series = [
+    { date: '2026-09-15', value: 14.0 },
+    { date: '2026-09-16', value: 14.0 },
+    { date: '2026-09-17', value: 13.75 },
+    { date: '2026-12-09', value: 13.75 },
+    { date: '2026-12-10', value: 13.75 },
+  ]
+
+  it('lê o corte usando o dia seguinte ao último dia da reunião', () => {
+    expect(resolveMeetingOutcome(series, '2026-09-16')).toEqual({
+      meetingDate: '2026-09-16',
+      rateBefore: 14.0,
+      rateAfter: 13.75,
+    })
+  })
+
+  it('identifica manutenção, caso invisível para findLastRateChange', () => {
+    expect(resolveMeetingOutcome(series, '2026-12-09')).toEqual({
+      meetingDate: '2026-12-09',
+      rateBefore: 13.75,
+      rateAfter: 13.75,
+    })
+    // a varredura por mudança de valor ainda aponta para setembro
+    expect(findLastRateChange(series)?.date).toBe('2026-09-17')
+  })
+
+  it('retorna null quando a série não cobre os dois lados da reunião', () => {
+    expect(resolveMeetingOutcome(series, '2026-12-10')).toBeNull()
+    expect(resolveMeetingOutcome(series, '2026-09-01')).toBeNull()
   })
 })
 
