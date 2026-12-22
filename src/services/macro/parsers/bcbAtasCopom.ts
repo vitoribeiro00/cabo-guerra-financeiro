@@ -1,22 +1,23 @@
-import { fetchJson } from '../httpClient.ts'
-
 /**
- * Lista de atas publicadas no site do BCB. É a única fonte pública em JSON
- * com as datas das reuniões do Copom — nem o SGS nem a API de Expectativas
- * expõem o calendário (Expectativas usa códigos "R1/2027", sem data). Sem
- * ela, uma reunião de manutenção é invisível: a série 432 não muda e a
- * decisão derivada "pula" para o último corte/alta (ver `getCopomDecision`).
+ * Parsing da lista de atas publicadas no site do BCB — a única fonte pública
+ * em JSON com as datas das reuniões do Copom (nem o SGS nem a API de
+ * Expectativas expõem o calendário; Expectativas usa códigos "R1/2027", sem
+ * data). Sem ela, uma reunião de manutenção é invisível: a série 432 não
+ * muda e a decisão derivada "pula" para o último corte/alta.
+ *
+ * Mora em `parsers/` e não em `connectors/` porque quem busca é o proxy
+ * `api/copom-meetings.ts` — ver lá o motivo de não dar para chamar direto do
+ * browser.
  */
-const BCB_ATAS_URL = 'https://www.bcb.gov.br/api/servico/sitebcb/atascopom/ultimas'
 const BCB_SITE_ORIGIN = 'https://www.bcb.gov.br'
 
-interface BcbAtaRaw {
+export interface BcbAtaRaw {
   DataReferencia?: string
   Titulo?: string
   LinkPagina?: string
 }
 
-interface BcbAtasResponse {
+export interface BcbAtasResponse {
   conteudo?: BcbAtaRaw[]
 }
 
@@ -47,7 +48,7 @@ export function parseAtaMeetingNumber(title: string): number | null {
   return match ? Number(match[1]) : null
 }
 
-function normalizeAtas(raw: BcbAtasResponse): CopomMeeting[] {
+export function normalizeAtas(raw: BcbAtasResponse): CopomMeeting[] {
   return (raw.conteudo ?? [])
     .map((item) => {
       const date = item.DataReferencia ? parseAtaReferenceDate(item.DataReferencia) : null
@@ -63,16 +64,4 @@ function normalizeAtas(raw: BcbAtasResponse): CopomMeeting[] {
     .filter((meeting): meeting is CopomMeeting => meeting !== null)
     // A API devolve mais recente primeiro, mas a ordem não é contratual.
     .sort((a, b) => b.date.localeCompare(a.date))
-}
-
-/**
- * Reuniões já encerradas, da mais recente para a mais antiga. A ata sai ~1
- * semana depois da decisão, então a reunião mais recente aqui pode estar
- * alguns dias atrás do comunicado — aceitável, já que o efeito na Selic já
- * aparece na série 432 e o fallback cobre a janela.
- */
-export async function fetchRecentCopomMeetings(count = 8, signal?: AbortSignal): Promise<CopomMeeting[]> {
-  const params = new URLSearchParams({ quantidade: String(count), filtro: '' })
-  const raw = await fetchJson<BcbAtasResponse>(`${BCB_ATAS_URL}?${params.toString()}`, { signal })
-  return normalizeAtas(raw)
 }

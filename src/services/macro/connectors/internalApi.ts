@@ -1,4 +1,5 @@
 import { fetchJson } from '../httpClient.ts'
+import type { CopomMeeting } from '../parsers/bcbAtasCopom.ts'
 import type { CommodityBalancePoint, DpfCompositionSlice, EttjVertex } from '../types.ts'
 
 export interface EttjApiResponse {
@@ -53,4 +54,12 @@ export interface LiquidityCushionApiResponse {
 
 export function fetchLiquidityCushionFromApi(signal?: AbortSignal): Promise<LiquidityCushionApiResponse> {
   return fetchJson<LiquidityCushionApiResponse>('/api/liquidity-cushion', { signal, timeoutMs: 15000 })
+}
+
+export interface CopomMeetingsApiResponse {
+  meetings: CopomMeeting[]
+}
+
+export function fetchCopomMeetingsFromApi(signal?: AbortSignal): Promise<CopomMeetingsApiResponse> {
+  return fetchJson<CopomMeetingsApiResponse>('/api/copom-meetings', { signal, timeoutMs: 10000 })
 }

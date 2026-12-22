@@ -1,5 +1,4 @@
 import { computeIpca12m, computeSelicReal, findLastRateChange, resolveMeetingOutcome } from './calculations.ts'
-import * as bcbCopomCalendar from './connectors/bcbCopomCalendar.ts'
 import * as bcbExpectations from './connectors/bcbExpectations.ts'
 import * as bcbPtax from './connectors/bcbPtax.ts'
 import * as bcbSgs from './connectors/bcbSgs.ts'
@@ -7,6 +6,7 @@ import * as ibovespa from './connectors/ibovespa.ts'
 import * as internalApi from './connectors/internalApi.ts'
 import * as fallbackOnly from './connectors/staticFallbackOnly.ts'
 import * as mocks from './mocks/index.ts'
+import type { CopomMeeting } from './parsers/bcbAtasCopom.ts'
 import { withFallbackMeta, withLiveMeta } from './meta.ts'
 import type {
   CapitalFlowSnapshot,
@@ -231,8 +231,8 @@ export async function getCopomDecision(signal?: AbortSignal): Promise<CopomDecis
     `${extra} — balanço de riscos, votação e vetores citados são texto demonstrativo (a ata do Copom só existe em PDF, sem API estruturada)`
 
   const meetings = await liveOrFallback(
-    () => bcbCopomCalendar.fetchRecentCopomMeetings(8, signal),
-    () => [] as bcbCopomCalendar.CopomMeeting[],
+    async () => (await internalApi.fetchCopomMeetingsFromApi(signal)).meetings,
+    () => [] as CopomMeeting[],
   )
   const lastMeeting = meetings[0]
   // A ata sai ~1 semana depois da decisão: se a meta já mudou depois da
