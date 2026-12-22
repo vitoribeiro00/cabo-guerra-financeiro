@@ -43,17 +43,38 @@ function buildForce(id: AgentId, score: number, drivers: AgentDriver[]): AgentFo
   }
 }
 
+/**
+ * O Tesouro é o único agente com interesse genuinamente dividido. O custo da
+ * dívida dói com juro alto — daí a direção -1 — mas ele também precisa que o
+ * leilão primário seja arrematado, e papel só é arrematado se o prêmio
+ * convencer o comprador. Quando o colchão de liquidez está apertado, rolar a
+ * dívida deixa de ser opcional: o Tesouro paga o que o mercado pedir.
+ *
+ * Por isso o colchão entra como amortecimento (mesmo padrão de
+ * `computeClientesForce`) e não como driver somado. A restrição de
+ * financiamento não dá ao Tesouro um motivo para querer juro baixo — ela
+ * limita o quanto ele consegue brigar por isso. A versão anterior fazia o
+ * contrário: colchão apertado *aumentava* a força do Governo pelo juro
+ * baixo, como se aperto de caixa desse mais poder de barganha.
+ */
 export function computeGovernoForce(inputs: TugOfWarInputs): AgentForce {
   const fromDebtRatio = scaleTo100(inputs.debtTrajectoryRatio, REF.debtTrajectoryRatioMax)
-  const fromCushion = clampScore(((REF.monthsCoveredComfortable - inputs.monthsCovered) / REF.monthsCoveredComfortable) * 100)
   const fromFiscalGap = inputs.fiscalPrimaryGapPct > 0 ? scaleTo100(inputs.fiscalPrimaryGapPct, REF.fiscalGapMaxPct) : 0
+  const baseScore = average([fromDebtRatio, fromFiscalGap])
+
+  const fundingFreedom = Math.min(1, Math.max(0, inputs.monthsCovered) / REF.monthsCoveredComfortable)
+  const damping = 1 - REF.cushionDampingMax * (1 - fundingFreedom)
 
   const drivers: AgentDriver[] = [
     { label: 'Juros apropriados / emissão líquida da dívida', value: inputs.debtTrajectoryRatio, contribution: fromDebtRatio },
-    { label: 'Meses de cobertura do colchão de liquidez', value: inputs.monthsCovered, contribution: fromCushion },
     { label: 'Distância do resultado primário em relação à meta', value: inputs.fiscalPrimaryGapPct, contribution: fromFiscalGap },
+    {
+      label: 'Amortecimento: colchão apertado obriga a pagar prêmio no leilão',
+      value: inputs.monthsCovered,
+      contribution: (1 - damping) * 100,
+    },
   ]
-  return buildForce('governo', average([fromDebtRatio, fromCushion, fromFiscalGap]), drivers)
+  return buildForce('governo', baseScore * damping, drivers)
 }
 
 export function computeMercadoForce(inputs: TugOfWarInputs): AgentForce {

@@ -33,6 +33,28 @@ describe('computeGovernoForce', () => {
     expect(force.score).toBeLessThanOrEqual(100)
     expect(force.pull).toBe(-force.score)
   })
+
+  it('colchão apertado ENFRAQUECE a briga por juro baixo: o leilão precisa pagar prêmio', () => {
+    // O Tesouro sem caixa não escolhe o juro que paga — ele precisa colocar
+    // papel. A versão anterior invertia isso, tratando aperto de caixa como
+    // se desse mais poder de barganha por juro baixo.
+    const folgado = computeGovernoForce({ ...BASE_INPUTS, monthsCovered: 8 })
+    const apertado = computeGovernoForce({ ...BASE_INPUTS, monthsCovered: 1 })
+    expect(apertado.score).toBeLessThan(folgado.score)
+  })
+
+  it('acima do colchão confortável o amortecimento some, em vez de virar bônus', () => {
+    const noLimite = computeGovernoForce({ ...BASE_INPUTS, monthsCovered: 6 })
+    const bemFolgado = computeGovernoForce({ ...BASE_INPUTS, monthsCovered: 24 })
+    expect(bemFolgado.score).toBe(noLimite.score)
+  })
+
+  it('colchão zerado corta a força pela metade, não a zera', () => {
+    const zerado = computeGovernoForce({ ...BASE_INPUTS, monthsCovered: 0 })
+    const folgado = computeGovernoForce({ ...BASE_INPUTS, monthsCovered: 6 })
+    expect(zerado.score).toBeCloseTo(folgado.score * 0.5, 6)
+    expect(zerado.drivers.at(-1)?.contribution).toBeCloseTo(50, 6)
+  })
 })
 
 describe('computeMercadoForce', () => {
