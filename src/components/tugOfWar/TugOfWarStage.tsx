@@ -19,17 +19,11 @@ export function TugOfWarStage() {
         ) : (
           <>
             <div className="flex flex-col gap-2">
+              <p className="text-lg font-semibold text-ink-primary sm:text-xl">{state.netLabel}</p>
               <TugOfWarBar agents={state.agents} netScore={state.netScore} />
-              <p className="text-center text-sm font-medium text-ink-primary">
-                {state.netLabel} <span className="text-ink-muted">(placar líquido: {formatNumber(state.netScore, 0)})</span>
-              </p>
+              <p className="text-sm text-ink-secondary">{state.netConsequence}</p>
               <InfoTooltip>
-                Cada agente tem uma direção fixa (para qual lado puxa no próprio interesse) e uma força 0-100
-                calculada a partir dos dados reais (juros, inflação, dívida, crédito). O placar líquido compara a
-                intensidade média de cada lado, não a soma: o lado do Estímulo tem 3 agentes (Governo, Empresários e
-                Clientes) e o do Aperto tem 1 (Mercado), então somar faria a maioria numérica decidir o jogo sozinha.
-                Comparando a média, zero significa que os dois lados puxam com a mesma intensidade e ±100 significa que
-                só um lado está puxando — qualquer um dos dois pode vencer.
+                {`Cada agente tem uma direção fixa (para qual lado puxa no próprio interesse) e uma força 0-100 calculada a partir dos dados reais (juros, inflação, dívida, crédito). O placar líquido compara a intensidade média de cada lado, não a soma: o lado do juro baixo tem 3 agentes (Governo, Empresários e Clientes) e o do juro alto tem 1 (Mercado), então somar faria a maioria numérica decidir o jogo sozinha. Comparando a média, zero significa que os dois lados puxam com a mesma intensidade e ±100 significa que só um lado está puxando — qualquer um dos dois pode vencer. O placar de agora é ${formatNumber(state.netScore, 0)}, numa escala de -100 (só pressão por juro baixo) a +100 (só pressão por juro alto).`}
               </InfoTooltip>
             </div>
 

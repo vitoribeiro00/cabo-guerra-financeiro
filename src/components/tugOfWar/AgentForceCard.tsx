@@ -1,5 +1,6 @@
 import { sideColor } from './barSegments'
 import { AGENT_DEFINITIONS } from '@/services/macro/agents/agentsConfig'
+import { forceIntensityLabel } from '@/services/macro/agents/tugOfWar'
 import { formatNumber } from '@/services/macro/formatters'
 import type { AgentForce } from '@/services/macro/types'
 import { Card } from '@/components/shared/Section'
@@ -41,7 +42,10 @@ export function AgentForceCard({ force }: AgentForceCardProps) {
             style={{ width: `${force.score}%`, backgroundColor: sideColor(force.direction) }}
           />
         </div>
-        <p className="text-right text-xs text-ink-muted">força: {formatNumber(force.score, 0)}/100</p>
+        <p className="flex justify-between text-xs text-ink-muted">
+          <span className="font-medium text-ink-secondary">{forceIntensityLabel(force.score)}</span>
+          <span>{formatNumber(force.score, 0)} de 100</span>
+        </p>
       </div>
 
       <details className="text-xs">
@@ -52,7 +56,9 @@ export function AgentForceCard({ force }: AgentForceCardProps) {
           {force.drivers.map((driver) => (
             <li key={driver.label} className="flex justify-between gap-2">
               <span>{driver.label}</span>
-              <span className="shrink-0 font-medium text-ink-primary">{formatNumber(driver.contribution, 0)}/100</span>
+              <span className="shrink-0 font-medium text-ink-primary">
+                {formatNumber(driver.contribution, 0)} de 100
+              </span>
             </li>
           ))}
         </ul>

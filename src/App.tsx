@@ -9,7 +9,6 @@ import { Header } from '@/components/layout/Header'
 import { Tabs, type TabItem } from '@/components/shared/Tabs'
 import { TugOfWarStage } from '@/components/tugOfWar/TugOfWarStage'
 import { useTugOfWar } from '@/hooks/useTugOfWar'
-import { formatNumber } from '@/services/macro/formatters'
 import { queryClient } from './lib/queryClient'
 
 const TABS: TabItem[] = [
@@ -24,7 +23,7 @@ function DashboardContent() {
   const { state } = useTugOfWar()
 
   const summaryLine = state
-    ? `${state.netLabel} — placar líquido ${formatNumber(state.netScore, 0)} (de -100 a +100).`
+    ? `${state.netLabel}. ${state.netConsequence}`
     : 'Calculando o estado atual da tensão entre fiscal, monetário, crédito e setor externo…'
 
   return (

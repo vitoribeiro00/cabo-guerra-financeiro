@@ -6,6 +6,8 @@ import {
   computeMercadoForce,
   computeNetScore,
   computeTugOfWarState,
+  forceIntensityLabel,
+  netConsequenceFor,
   type TugOfWarInputs,
 } from '@/services/macro/agents/tugOfWar'
 import type { AgentForce } from '@/services/macro/types'
@@ -97,6 +99,33 @@ describe('computeNetScore', () => {
 
   it('retorna 0 sem forças, em vez de dividir por zero', () => {
     expect(computeNetScore([fakeForce('governo', -1, 0), fakeForce('mercado', 1, 0)])).toBe(0)
+  })
+})
+
+describe('linguagem do placar', () => {
+  it('a frase principal não usa os nomes internos dos lados', () => {
+    const state = computeTugOfWarState(BASE_INPUTS, '2026-12-10')
+    expect(state.netLabel).not.toMatch(/Estímulo|Aperto|crédito farto|defesa da moeda/)
+    expect(state.netLabel).toMatch(/juro mais (baixo|alto)|mesma força/)
+  })
+
+  it('a consequência muda de lado junto com o placar e marca o empate', () => {
+    expect(netConsequenceFor(-60)).toMatch(/mais baratos/)
+    expect(netConsequenceFor(60)).toMatch(/rendendo mais/)
+    expect(netConsequenceFor(0)).toMatch(/perto de onde está/)
+  })
+
+  it('a consequência de empate vale em toda a faixa de equilíbrio', () => {
+    expect(netConsequenceFor(14)).toBe(netConsequenceFor(-14))
+    expect(netConsequenceFor(16)).not.toBe(netConsequenceFor(14))
+  })
+
+  it('traduz a força em palavra, com os três níveis cobrindo 0-100', () => {
+    expect(forceIntensityLabel(10)).toBe('puxa fraco')
+    expect(forceIntensityLabel(50)).toBe('puxa médio')
+    expect(forceIntensityLabel(90)).toBe('puxa forte')
+    expect(forceIntensityLabel(0)).toBe('puxa fraco')
+    expect(forceIntensityLabel(100)).toBe('puxa forte')
   })
 })
 

@@ -122,12 +122,46 @@ export function computeAgentForce(agentId: AgentId, inputs: TugOfWarInputs): Age
  */
 export const NET_EQUILIBRIUM_THRESHOLD = 15
 
+/** Acima disso um lado puxa com mais que o triplo da intensidade do outro. */
+const NET_DOMINANCE_THRESHOLD = 50
+
+/**
+ * Frase principal do painel, em português do dia a dia. A versão anterior
+ * usava os nomes internos dos lados ("Lado \"Estímulo (juro baixo / crédito
+ * farto)\" ganhando terreno"), que só fazem sentido para quem já conhece o
+ * modelo — e a ideia do painel é justamente explicar o modelo.
+ */
 function netLabelFor(netScore: number): string {
   const abs = Math.abs(netScore)
-  const side = netScore < 0 ? 'Estímulo (juro baixo / crédito farto)' : 'Aperto (juro alto / defesa da moeda)'
-  if (abs < NET_EQUILIBRIUM_THRESHOLD) return 'Equilíbrio tenso — nenhum lado domina'
-  if (abs < 50) return `Lado "${side}" ganhando terreno`
-  return `Lado "${side}" dominando o cabo de guerra`
+  if (abs < NET_EQUILIBRIUM_THRESHOLD) return 'Os dois lados puxam com a mesma força'
+  const side = netScore < 0 ? 'juro mais baixo' : 'juro mais alto'
+  if (abs < NET_DOMINANCE_THRESHOLD) return `A pressão hoje é por ${side}`
+  return `A pressão por ${side} está dominando`
+}
+
+/**
+ * O "e daí?" do placar: o que o lado à frente costuma significar na vida de
+ * quem lê. É consequência típica do lado vencedor, não previsão — por isso
+ * "a tendência é", e por isso nenhuma frase cita prazo ou magnitude.
+ */
+export function netConsequenceFor(netScore: number): string {
+  if (Math.abs(netScore) < NET_EQUILIBRIUM_THRESHOLD) {
+    return 'Enquanto nenhum lado vence, a tendência é o juro ficar perto de onde está.'
+  }
+  if (netScore < 0) {
+    return 'Se esse lado seguir à frente, a tendência é crédito e financiamento mais baratos — e renda fixa rendendo menos.'
+  }
+  return 'Se esse lado seguir à frente, a tendência é renda fixa rendendo mais — e crédito, financiamento e capital de giro mais caros.'
+}
+
+/**
+ * Intensidade de um agente em palavra, não só em número: "78/100" não diz
+ * nada sem âncora, "puxa forte" diz.
+ */
+export function forceIntensityLabel(score: number): string {
+  if (score < 33) return 'puxa fraco'
+  if (score < 66) return 'puxa médio'
+  return 'puxa forte'
 }
 
 /**
@@ -163,5 +197,5 @@ export function computeNetScore(agents: AgentForce[]): number {
 export function computeTugOfWarState(inputs: TugOfWarInputs, asOf: string): TugOfWarState {
   const agents = AGENT_DEFINITIONS.map((definition) => computeAgentForce(definition.id, inputs))
   const netScore = computeNetScore(agents)
-  return { agents, netScore, netLabel: netLabelFor(netScore), asOf }
+  return { agents, netScore, netLabel: netLabelFor(netScore), netConsequence: netConsequenceFor(netScore), asOf }
 }

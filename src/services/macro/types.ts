@@ -246,6 +246,8 @@ export interface TugOfWarState {
    */
   netScore: number
   netLabel: string
+  /** O que o lado à frente costuma significar na prática — a leitura "e daí?" do placar. */
+  netConsequence: string
   asOf: string
 }
 
