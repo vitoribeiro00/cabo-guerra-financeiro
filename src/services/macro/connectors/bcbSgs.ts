@@ -46,15 +46,34 @@ function normalizeBcbSgsRaw(raw: BcbSgsRawPoint[]): DataPoint<number>[] {
  * ("ParamMod invalido") — por isso o valor é sempre limitado a 99 aqui, em
  * vez de deixar o chamador estourar o limite sem saber.
  */
+function lastNUrl(code: number, lastN: number): string {
+  return `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${code}/dados/ultimos/${lastN}?formato=json`
+}
+
+/**
+ * Teto real de "ultimos/{n}" observado nas séries usadas aqui — IPCA (433),
+ * crédito (20539/20714/20783/21082) e meta Selic (432) respondem HTTP 400
+ * acima disso, apesar de o limite documentado ser 99.
+ */
+const LAST_N_SAFE_CEILING = 20
+
 export async function fetchBcbSgsSeries(
   code: number,
   lastN: number,
   signal?: AbortSignal,
 ): Promise<DataPoint<number>[]> {
   const cappedLastN = Math.min(lastN, 99)
-  const url = `https://api.bcb.gov.br/dados/serie/bcdata.sgs.${code}/dados/ultimos/${cappedLastN}?formato=json`
-  const raw = await cachedFetchJson<BcbSgsRawPoint[]>(url, { signal })
-  return normalizeBcbSgsRaw(raw)
+  try {
+    const raw = await cachedFetchJson<BcbSgsRawPoint[]>(lastNUrl(code, cappedLastN), { signal })
+    return normalizeBcbSgsRaw(raw)
+  } catch (error) {
+    // Mesmo 304 com corpo vazio do intervalo (ver `fetchBcbSgsSeriesRange`),
+    // e mesma saída: só uma URL diferente destrava. Um ponto a mais e corta
+    // de volta — a série é a mesma, só com um ponto mais antigo na frente.
+    if (!(error instanceof HttpError) || error.status !== 304 || cappedLastN >= LAST_N_SAFE_CEILING) throw error
+    const raw = await cachedFetchJson<BcbSgsRawPoint[]>(lastNUrl(code, cappedLastN + 1), { signal })
+    return normalizeBcbSgsRaw(raw).slice(-cappedLastN)
+  }
 }
 
 /**
