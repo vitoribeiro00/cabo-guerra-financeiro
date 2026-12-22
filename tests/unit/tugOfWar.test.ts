@@ -4,9 +4,11 @@ import {
   computeEmpresariosForce,
   computeGovernoForce,
   computeMercadoForce,
+  computeNetScore,
   computeTugOfWarState,
   type TugOfWarInputs,
 } from '@/services/macro/agents/tugOfWar'
+import type { AgentForce } from '@/services/macro/types'
 
 const BASE_INPUTS: TugOfWarInputs = {
   selicMetaPct: 15,
@@ -58,12 +60,53 @@ describe('computeClientesForce', () => {
   })
 })
 
+function fakeForce(id: string, direction: -1 | 1, score: number): AgentForce {
+  return { id: id as AgentForce['id'], label: id, direction, score, pull: direction * score, drivers: [] }
+}
+
+describe('computeNetScore', () => {
+  it('é zero quando os dois lados puxam com a mesma intensidade, apesar do 3 contra 1', () => {
+    const agents = [
+      fakeForce('governo', -1, 50),
+      fakeForce('empresarios', -1, 50),
+      fakeForce('clientes', -1, 50),
+      fakeForce('mercado', 1, 50),
+    ]
+    expect(computeNetScore(agents)).toBe(0)
+  })
+
+  it('deixa o lado do aperto vencer — impossível na média dos pulls, que ia só até +25', () => {
+    const agents = [
+      fakeForce('governo', -1, 10),
+      fakeForce('empresarios', -1, 20),
+      fakeForce('clientes', -1, 0),
+      fakeForce('mercado', 1, 90),
+    ]
+    const net = computeNetScore(agents)
+    expect(net).toBeGreaterThan(50)
+    const mediaDosPulls = agents.reduce((sum, a) => sum + a.pull, 0) / agents.length
+    expect(mediaDosPulls).toBeLessThan(25)
+  })
+
+  it('satura em ±100 quando só um lado puxa, e é simétrico', () => {
+    const soEstimulo = [fakeForce('governo', -1, 80), fakeForce('mercado', 1, 0)]
+    const soAperto = [fakeForce('governo', -1, 0), fakeForce('mercado', 1, 80)]
+    expect(computeNetScore(soEstimulo)).toBe(-100)
+    expect(computeNetScore(soAperto)).toBe(100)
+  })
+
+  it('retorna 0 sem forças, em vez de dividir por zero', () => {
+    expect(computeNetScore([fakeForce('governo', -1, 0), fakeForce('mercado', 1, 0)])).toBe(0)
+  })
+})
+
 describe('computeTugOfWarState', () => {
-  it('netScore é a média dos pulls assinados dos 4 agentes', () => {
+  it('netScore compara a intensidade média de cada lado e fica dentro de -100..+100', () => {
     const state = computeTugOfWarState(BASE_INPUTS, '2026-12-10')
     expect(state.agents).toHaveLength(4)
-    const expectedNet = state.agents.reduce((sum, a) => sum + a.pull, 0) / state.agents.length
-    expect(state.netScore).toBeCloseTo(expectedNet, 6)
+    expect(state.netScore).toBeCloseTo(computeNetScore(state.agents), 6)
+    expect(state.netScore).toBeGreaterThanOrEqual(-100)
+    expect(state.netScore).toBeLessThanOrEqual(100)
   })
 
   it('netLabel descreve equilíbrio tenso quando o placar está perto de zero', () => {

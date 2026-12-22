@@ -1,3 +1,4 @@
+import { sideColor } from './barSegments'
 import { AGENT_DEFINITIONS } from '@/services/macro/agents/agentsConfig'
 import { formatNumber } from '@/services/macro/formatters'
 import type { AgentForce } from '@/services/macro/types'
@@ -35,7 +36,10 @@ export function AgentForceCard({ force }: AgentForceCardProps) {
 
       <div className="flex flex-col gap-1">
         <div className="h-2 w-full overflow-hidden rounded-full bg-surface-3">
-          <div className="h-full rounded-full bg-chart-7" style={{ width: `${force.score}%` }} />
+          <div
+            className="h-full rounded-full"
+            style={{ width: `${force.score}%`, backgroundColor: sideColor(force.direction) }}
+          />
         </div>
         <p className="text-right text-xs text-ink-muted">força: {formatNumber(force.score, 0)}/100</p>
       </div>

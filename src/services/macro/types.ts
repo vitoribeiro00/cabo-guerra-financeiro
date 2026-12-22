@@ -228,14 +228,22 @@ export interface AgentForce {
   direction: -1 | 1
   /** 0-100: intensidade da força/pressão atual deste agente, derivada dos dados. */
   score: number
-  /** direction * score — a contribuição assinada desse agente ao placar geral. */
+  /**
+   * direction * score — a força assinada deste agente no eixo
+   * Estímulo(-)/Aperto(+), usada para posicionar e ordenar agentes. O placar
+   * líquido não é a soma disso (ver `computeNetScore`).
+   */
   pull: number
   drivers: AgentDriver[]
 }
 
 export interface TugOfWarState {
   agents: AgentForce[]
-  /** -100 (Estímulo domina) a +100 (Aperto domina). */
+  /**
+   * -100 (Estímulo domina) a +100 (Aperto domina): participação relativa da
+   * pressão de cada lado, simétrica — zero significa intensidade igual dos
+   * dois lados, não ausência de pressão.
+   */
   netScore: number
   netLabel: string
   asOf: string

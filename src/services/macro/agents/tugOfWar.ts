@@ -114,16 +114,54 @@ export function computeAgentForce(agentId: AgentId, inputs: TugOfWarInputs): Age
   }
 }
 
+/**
+ * Abaixo disso o placar é lido como empate — fonte única para o texto do
+ * placar e para a expressão dos personagens, que antes usavam limiares
+ * diferentes (15 e 5) e podiam dizer "equilíbrio tenso" com um troféu ao
+ * lado.
+ */
+export const NET_EQUILIBRIUM_THRESHOLD = 15
+
 function netLabelFor(netScore: number): string {
   const abs = Math.abs(netScore)
   const side = netScore < 0 ? 'Estímulo (juro baixo / crédito farto)' : 'Aperto (juro alto / defesa da moeda)'
-  if (abs < 15) return 'Equilíbrio tenso — nenhum lado domina'
+  if (abs < NET_EQUILIBRIUM_THRESHOLD) return 'Equilíbrio tenso — nenhum lado domina'
   if (abs < 50) return `Lado "${side}" ganhando terreno`
   return `Lado "${side}" dominando o cabo de guerra`
 }
 
+/**
+ * Força agregada de um lado: média das forças dos agentes daquele lado, e
+ * não a soma. Somar faria o placar depender de quantos agentes cada lado
+ * tem — com 3 contra 1, quatro agentes igualmente fortes dariam "Estímulo
+ * dominando" por maioria numérica, não por intensidade de pressão.
+ */
+function sideForce(agents: AgentForce[], direction: -1 | 1): number {
+  const side = agents.filter((agent) => agent.direction === direction)
+  return side.length === 0 ? 0 : average(side.map((agent) => agent.score))
+}
+
+/**
+ * Placar líquido -100..+100, como participação relativa da pressão de cada
+ * lado: (aperto - estímulo) / (aperto + estímulo). Zero = os dois lados
+ * puxam com a mesma intensidade; ±100 = só um lado puxa.
+ *
+ * A versão anterior era a média dos pulls assinados dos 4 agentes, o que
+ * tornava a escala assimétrica: ia de -75 (três agentes no máximo) a +25
+ * (um único agente no máximo). O lado do aperto não alcançava nem o limiar
+ * de 50 que `netLabelFor` exige para dizer "dominando" — ou seja, era um
+ * cabo de guerra que um dos lados não tinha como vencer.
+ */
+export function computeNetScore(agents: AgentForce[]): number {
+  const stimulus = sideForce(agents, -1)
+  const tightening = sideForce(agents, 1)
+  const total = stimulus + tightening
+  if (total === 0) return 0
+  return ((tightening - stimulus) / total) * 100
+}
+
 export function computeTugOfWarState(inputs: TugOfWarInputs, asOf: string): TugOfWarState {
   const agents = AGENT_DEFINITIONS.map((definition) => computeAgentForce(definition.id, inputs))
-  const netScore = average(agents.map((a) => a.pull))
+  const netScore = computeNetScore(agents)
   return { agents, netScore, netLabel: netLabelFor(netScore), asOf }
 }
